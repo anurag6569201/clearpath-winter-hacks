@@ -1,0 +1,36 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+
+# Python / uv
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+node_modules/
+
+# Runtime data & logs
+backend/data/beacons.json
+*.log
+
+# AWS SAM
+.aws-sam/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp

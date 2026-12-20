@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: #090d16;
+    color: #f1f5f9;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+}
+
+/* Crisp automotive HUD scrollbars (right rail & trace log) */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.28) transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+/* Custom HUD range inputs */
+input[type='range'].hud-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.95);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].hud-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #38bdf8;
+  border: 2px solid #090d16;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 0 10px rgba(56, 189, 248, 0.55);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+input[type='range'].hud-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45), 0 0 14px rgba(56, 189, 248, 0.75);
+}
+
+input[type='range'].hud-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #38bdf8;
+  border: 2px solid #090d16;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+}
+
+input[type='range'].hud-slider-amber::-webkit-slider-thumb {
+  background: #f97316;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.35), 0 0 10px rgba(249, 115, 22, 0.55);
+}
+
+input[type='range'].hud-slider-amber::-moz-range-thumb {
+  background: #f97316;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.35);
+}
+
+@keyframes imd-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+}
+
+.animate-imd-critical {
+  animation: imd-pulse 1.9s ease-in-out infinite;
+}
+
+@keyframes hud-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-hud-in {
+  animation: hud-fade-in 0.2s ease-out both;
+}
+
+/* Turbo-inspired fog heatmap legend gradient */
+.heatmap-legend-bar {
+  background: linear-gradient(
+    90deg,
+    #1e3a8a 0%,
+    #0284c7 22%,
+    #10b981 45%,
+    #facc15 68%,
+    #f97316 84%,
+    #dc2626 100%
+  );
+}

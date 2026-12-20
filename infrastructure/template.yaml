@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  ClearPath AI — Real-Time Winter Fog Copilot & Crowdsourced Fog Hazard Beacon API.
+  Serverless AWS SAM stack (API Gateway HTTP API v2 + Python 3.12 Lambda +
+  DynamoDB 2h TTL FogBeaconsTable + Private S3 SnapshotsBucket + least-privilege IAM
+  for Amazon Bedrock Nova Lite, Amazon Rekognition, and Amazon Polly Kajal Neural).
+
+Parameters:
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-lite-v1:0
+    Description: Amazon Bedrock Converse cross-region inference profile ID
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 512
+    Architectures:
+      - arm64
+    Environment:
+      Variables:
+        POWERTOOLS_DEV: "false"
+        POWERTOOLS_SERVICE_NAME: fog-copilot
+        POWERTOOLS_METRICS_NAMESPACE: ClearPath/WinterFog
+        BEACONS_TABLE_NAME: !Ref FogBeaconsTable
+        SNAPSHOTS_BUCKET_NAME: !Ref SnapshotsBucket
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+
+Resources:
+  ClearPathApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+
+  FogCopilotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: lambda_handler.handler
+      Description: FastAPI + AWS Strands Agents SDK + Powertools Fog Copilot Lambda
+      Events:
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClearPathApi
+            Path: /api/health
+            Method: GET
+        Capabilities:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClearPathApi
+            Path: /api/capabilities
+            Method: GET
+        AnalyzeSync:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClearPathApi
+            Path: /api/copilot/analyze
+            Method: POST
+        AnalyzeStream:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClearPathApi
+            Path: /api/copilot/analyze/stream
+            Method: POST
+        ListBeacons:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClearPathApi
+            Path: /api/beacons
+            Method: GET
+        CreateBeacon:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ClearPathApi
+            Path: /api/beacons
+            Method: POST
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FogBeaconsTable
+        - S3CrudPolicy:
+            BucketName: !Ref SnapshotsBucket
+        - Statement:
+            - Sid: AllowBedrockNovaCrossRegionInference
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource:
+                # Cross-region inference requires BOTH inference-profile AND foundation-model ARNs
+                - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*amazon.nova-*"
+                - "arn:aws:bedrock:*::foundation-model/amazon.nova-*"
+                - "arn:aws:bedrock:::foundation-model/amazon.nova-*"
+            - Sid: AllowRekognitionAndPolly
+              Effect: Allow
+              Action:
+                - rekognition:DetectLabels
+                - polly:SynthesizeSpeech
+              Resource: "*"
+
+  FogBeaconsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: beacon_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: beacon_id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  SnapshotsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicAccess: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireSnapshotsAfter7Days
+            Status: Enabled
+            ExpirationInDays: 7
+
+Outputs:
+  ApiEndpoint:
+    Description: ClearPath HTTP API base URL
+    Value: !Sub "https://${ClearPathApi}.execute-api.${AWS::Region}.amazonaws.com"
+  FogCopilotFunctionArn:
+    Description: ClearPath Fog Copilot Lambda Function ARN
+    Value: !GetAtt FogCopilotFunction.Arn
+  BeaconsTableName:
+    Description: DynamoDB FogBeaconsTable name (2h TTL)
+    Value: !Ref FogBeaconsTable
+  SnapshotsBucketName:
+    Description: Private S3 bucket for 7-day fog snapshot retention
+    Value: !Ref SnapshotsBucket
