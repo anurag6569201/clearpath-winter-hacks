@@ -12,6 +12,8 @@
 [![WebGL2 60 FPS](https://img.shields.io/badge/Edge%20CV-60%20FPS%20WebGL2%20FP16-38BDF8?style=for-the-badge&logo=webgl&logoColor=white)](#measured-before-vs-after-benchmarks)
 [![AWS SAM + Powertools](https://img.shields.io/badge/AWS%20SAM-Powertools%20v3.42-10B981?style=for-the-badge&logo=amazonaws&logoColor=white)](infrastructure/template.yaml)
 
+**Demo Video (< 3 min):** [https://youtu.be/7Og6HaUbO0s](https://youtu.be/7Og6HaUbO0s)
+
 </div>
 
 ---
@@ -231,6 +233,17 @@ clearpath-winter-hacks/
 ├── start.sh                    # 1-command launcher with automatic port-collision fallback
 └── SUBMISSION_GUIDE.md         # Winter Hacks writeup, <2:50 demo cue card & checklist
 ```
+
+---
+
+## What's Next — Hardware + Sensor-Fusion Clear-View Reconstruction
+
+Optical RGB cameras alone saturate in near-zero visibility (`< 20 m`), where extreme fog scatters nearly all returning road photons. Our next milestone pairs **ClearPath AI** with an affordable **edge hardware companion unit** built for everyday commuters and fleet vehicles:
+
+- **Affordable Edge Sensor Pod:** An **ESP32 / Raspberry Pi / NVIDIA Jetson** unit combining a standard dashcam with **local atmospheric sensors** (humidity, temperature, ambient light) and **fog-penetrating distance sensors** (mmWave radar, ToF, or compact thermal modules).
+- **Glare-Free Daytime-Clarity Reconstruction:** Fuses physical depth and atmospheric telemetry with incoming visual frames to reconstruct **glare-free, daytime-clarity road frames** — even in `< 20 m` whiteout conditions where optical RGB cameras alone saturate.
+- **Geometry-Locked Safety (Zero Hallucinated Obstacles):** All reconstructed vehicles, pedestrians, and road boundaries stay strictly locked to measured physical sensor geometry so the display never hallucinates or hides real hazards.
+- **Continuous Improvement on AWS:** Edge units feed anonymized telemetry and hard fog-edge cases through **AWS IoT Core → Amazon S3 → Amazon SageMaker** to continuously refine calibration and sensor-fusion reconstruction models across winter fog corridors.
 
 ---
 
