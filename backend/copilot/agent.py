@@ -33,15 +33,16 @@ from copilot.tools import (
 
 logger = Logger(service="fog-copilot", child=True)
 
-CLEARPATH_SYSTEM_PROMPT = """You are ClearPath AI Fog Copilot, an automotive safety agent for Indian winter highway fog (NHAI / IMD standards).
+CLEARPATH_SYSTEM_PROMPT = """You are ClearPath AI Fog Copilot, a universal automotive fog-safety agent for any road, city street, rural lane, or highway worldwide.
 
 For every road telemetry analysis request, you MUST execute your domain tools before answering:
 1. Call `classify_imd_and_safe_speed` with the measured visibility_m and fog_density_pct.
 2. Call `benchmark_visibility_recovery` with the raw/defogged edge density, contrast gain, RMS contrast, and provided frame_id.
-3. Call `prepare_voice_safety_alert` with a crisp 1-2 sentence Indian English spoken alert (and concise Hindi alert if language is hi-IN).
-4. If visibility_m < 50 meters (IMD VERY_DENSE fog), ALSO call `publish_fog_hazard_beacon` to warn approaching drivers.
+3. Call `fetch_open_world_road_weather` with the road/path name (and lat/lng if provided) to check live OpenStreetMap road context and Open-Meteo fog/dew-point weather.
+4. Call `prepare_voice_safety_alert` with a crisp 1-2 sentence spoken safety alert in English (and concise Hindi alert if language is hi-IN).
+5. If visibility_m < 50 meters (VERY_DENSE fog), ALSO call `publish_fog_hazard_beacon` to warn approaching drivers on the reported path.
 
-After tools return, respond with a concise 2-sentence driver safety brief grounded in the road frame (if attached) and tool measurements. Do not fabricate detections not visible or measured. Keep your response crisp, calm, and immediately actionable for a driver."""
+After tools return, respond with a concise 2-sentence driver safety brief tailored to the driver's actual road/path label, the road frame (if attached), and tool measurements. Do not assume a specific country or highway unless stated in the path label, and do not fabricate detections not visible or measured. Keep your response crisp, calm, and immediately actionable."""
 
 
 def _decode_optional_b64(b64_value: str | None) -> bytes | None:
@@ -113,6 +114,23 @@ def _summarize_tool_result(tool_name: str, data: dict[str, Any]) -> str:
             return f"Amazon Polly Kajal Neural ({lang}) MP3 ready"
         return f"Voice alert ready ({lang} · Web Speech fallback)"
 
+    if tool_name == "fetch_open_world_road_weather":
+        weather = data.get("weather") if isinstance(data.get("weather"), dict) else None
+        risk = data.get("fog_risk", "UNKNOWN")
+        if weather and weather.get("temperature_c") is not None:
+            temp = weather["temperature_c"]
+            rh = weather.get("relative_humidity_pct")
+            spread = weather.get("dew_point_spread_c")
+            parts = [f"{temp}°C"]
+            if rh is not None:
+                parts.append(f"{int(round(float(rh)))}% RH")
+            if spread is not None:
+                parts.append(f"Dew Δ{spread}°C")
+            parts.append(f"{risk} risk")
+            return "Open-Meteo: " + " · ".join(parts)
+        summary = str(data.get("summary") or "").strip()
+        return summary[:90] if summary else f"Open-World context ({data.get('source', 'offline')})"
+
     return "Tool completed"
 
 
@@ -128,15 +146,23 @@ def _build_prompt(
     corridor = telemetry_ctx["corridor"]
     lang = telemetry_ctx["language"]
     frame_id = telemetry_ctx["frame_id"]
+    lat = telemetry_ctx.get("lat")
+    lng = telemetry_ctx.get("lng")
+    coords_line = (
+        f"GPS coordinates: lat={lat}, lng={lng}\n"
+        if lat is not None and lng is not None
+        else ""
+    )
 
     prompt_text = (
-        f"Analyze current winter highway fog conditions for ClearPath AI.\n"
-        f"Corridor: {corridor}\n"
+        f"Analyze current fog driving conditions for ClearPath AI.\n"
+        f"Road / Path: {corridor}\n"
+        f"{coords_line}"
         f"Preferred voice language: {lang}\n"
         f"Frame cache ID: {frame_id}\n"
         f"Measured edge WebGL2 telemetry: visibility={vis}m, fog_density={fdi}%, "
         f"contrast_gain=+{gain}%, brake_lights_detected={brakes}.\n"
-        f"Run your domain tools now and provide a concise 2-sentence driver safety advisory.\n"
+        f"Run your domain tools now and provide a concise 2-sentence driver safety advisory for this path.\n"
         f"[CLEARPATH_TELEMETRY_JSON]{json.dumps(telemetry_ctx)}[/CLEARPATH_TELEMETRY_JSON]"
     )
 
@@ -414,6 +440,8 @@ async def stream_copilot_analysis(
     language: str = "en-IN",
     defogged_jpeg_b64: str | None = None,
     raw_jpeg_b64: str | None = None,
+    lat: float | None = None,
+    lng: float | None = None,
     settings: ClearPathSettings | None = None,
 ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """Stream AWS Strands Fog Copilot SSE events with automatic Demo Resilience Guard."""
@@ -434,10 +462,13 @@ async def stream_copilot_analysis(
         "brake_lights_detected": int(telemetry.get("brake_lights_detected", 0) or 0),
         "fps": float(telemetry.get("fps", 60.0)),
         "frame_ms": float(telemetry.get("frame_ms", 2.8)),
-        "corridor": corridor or "Yamuna Expressway · KM 42 (Noida -> Agra)",
+        "corridor": (corridor or "").strip() or "Current Road · Any Path",
         "language": language if language in {"en-IN", "hi-IN"} else "en-IN",
         "frame_id": frame_id,
     }
+    if lat is not None and lng is not None:
+        telemetry_ctx["lat"] = float(lat)
+        telemetry_ctx["lng"] = float(lng)
 
     model, provider_info = build_strands_model(cfg)
 
@@ -492,6 +523,8 @@ async def run_copilot_analysis_sync(
     language: str = "en-IN",
     defogged_jpeg_b64: str | None = None,
     raw_jpeg_b64: str | None = None,
+    lat: float | None = None,
+    lng: float | None = None,
     settings: ClearPathSettings | None = None,
 ) -> dict[str, Any]:
     """Run Copilot synchronously and return `CopilotDonePayload` enriched with `tool_trace`."""
@@ -505,6 +538,8 @@ async def run_copilot_analysis_sync(
         language=language,
         defogged_jpeg_b64=defogged_jpeg_b64,
         raw_jpeg_b64=raw_jpeg_b64,
+        lat=lat,
+        lng=lng,
         settings=settings,
     ):
         if ev_name == "tool_call":

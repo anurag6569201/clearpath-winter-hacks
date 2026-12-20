@@ -25,6 +25,56 @@ BEACON_TTL_SECONDS = 2 * 60 * 60  # 2 hours
 
 VALID_IMD_CATEGORIES = {"VERY_DENSE", "DENSE", "MODERATE", "SHALLOW", "CLEAR"}
 
+# Midpoint coordinates (lat, lng) for North India winter fog corridors.
+CORRIDOR_MIDPOINTS: tuple[tuple[tuple[str, ...], tuple[float, float]], ...] = (
+    (("yamuna", "jewar", "noida -> agra", "noida-agra"), (28.2080, 77.5950)),
+    (("meerut", "ghaziabad", "hindon", "dme"), (28.6410, 77.3670)),
+    (("ambala",), (30.3752, 76.7821)),
+    (("sonipat", "karnal", "nh-44", "nh44", "panipat"), (29.0588, 77.0880)),
+    (("agra-lucknow", "agra–lucknow", "lucknow", "etawah", "kannauj"), (27.0238, 79.0510)),
+    (("eastern peripheral", "epe", "kundli", "palwal"), (28.8150, 77.4500)),
+)
+
+
+def _resolve_coordinates(
+    corridor: str,
+    lat: float | None = None,
+    lng: float | None = None,
+) -> tuple[float | None, float | None]:
+    """Return validated (lat, lng) or fall back to known corridor midpoint coordinates."""
+    if lat is not None and lng is not None:
+        try:
+            f_lat = float(lat)
+            f_lng = float(lng)
+            if -90.0 <= f_lat <= 90.0 and -180.0 <= f_lng <= 180.0:
+                return round(f_lat, 5), round(f_lng, 5)
+        except (TypeError, ValueError):
+            pass
+
+    lower = (corridor or "").lower()
+    for keywords, coords in CORRIDOR_MIDPOINTS:
+        if any(kw in lower for kw in keywords):
+            return coords
+    return None, None
+
+
+def _ensure_beacon_coords(beacon: dict[str, Any]) -> dict[str, Any]:
+    """Ensure returned beacon includes optional lat/lng keys without mutating callers."""
+    has_lat = beacon.get("lat") is not None
+    has_lng = beacon.get("lng") is not None
+    if has_lat and has_lng:
+        return beacon
+    resolved_lat, resolved_lng = _resolve_coordinates(
+        str(beacon.get("corridor", "")),
+        beacon.get("lat"),
+        beacon.get("lng"),
+    )
+    return {
+        **beacon,
+        "lat": resolved_lat,
+        "lng": resolved_lng,
+    }
+
 
 def _now_ist_iso() -> str:
     return datetime.now(IST).isoformat(timespec="seconds")
@@ -68,6 +118,8 @@ def _seed_demo_beacons(storage_mode: str) -> list[dict[str, Any]]:
             "timestamp_ist": t1,
             "expires_at": now_epoch + BEACON_TTL_SECONDS - 480,
             "storage_mode": storage_mode,
+            "lat": 28.2080,
+            "lng": 77.5950,
         },
         {
             "beacon_id": f"fp-{now_ist.strftime('%Y%m%d')}-dme62",
@@ -79,6 +131,8 @@ def _seed_demo_beacons(storage_mode: str) -> list[dict[str, Any]]:
             "timestamp_ist": t2,
             "expires_at": now_epoch + BEACON_TTL_SECONDS - 1140,
             "storage_mode": storage_mode,
+            "lat": 28.6410,
+            "lng": 77.3670,
         },
     ]
 
@@ -100,6 +154,8 @@ class BeaconStore(ABC):
         imd_category: str,
         fog_density_pct: float,
         summary: str,
+        lat: float | None = None,
+        lng: float | None = None,
     ) -> dict[str, Any]:
         """Persist and return a new Fog Patch Beacon with 2-hour TTL."""
 
@@ -165,7 +221,7 @@ class LocalJSONBeaconStore(BeaconStore):
             elif len(active) != len(items):
                 self._write_unlocked(active)
         active.sort(key=lambda b: (b.get("timestamp_ist", ""), b.get("expires_at", 0)), reverse=True)
-        return active[: max(1, limit)]
+        return [_ensure_beacon_coords(b) for b in active[: max(1, limit)]]
 
     def create_beacon(
         self,
@@ -174,11 +230,15 @@ class LocalJSONBeaconStore(BeaconStore):
         imd_category: str,
         fog_density_pct: float,
         summary: str,
+        lat: float | None = None,
+        lng: float | None = None,
     ) -> dict[str, Any]:
         now_epoch = int(time.time())
+        clean_corridor = (corridor or "NH-44 · North India Fog Corridor").strip()[:160]
+        resolved_lat, resolved_lng = _resolve_coordinates(clean_corridor, lat, lng)
         beacon: dict[str, Any] = {
             "beacon_id": _generate_beacon_id(),
-            "corridor": (corridor or "NH-44 · North India Fog Corridor").strip()[:160],
+            "corridor": clean_corridor,
             "visibility_m": round(max(1.0, float(visibility_m)), 1),
             "imd_category": _normalize_imd(imd_category, visibility_m),
             "fog_density_pct": round(min(100.0, max(0.0, float(fog_density_pct))), 1),
@@ -186,6 +246,8 @@ class LocalJSONBeaconStore(BeaconStore):
             "timestamp_ist": _now_ist_iso(),
             "expires_at": now_epoch + BEACON_TTL_SECONDS,
             "storage_mode": self.storage_mode,
+            "lat": resolved_lat,
+            "lng": resolved_lng,
         }
         with self._lock:
             items = self._read_unlocked()
@@ -198,8 +260,11 @@ class LocalJSONBeaconStore(BeaconStore):
 def _to_dynamodb_item(beacon: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in beacon.items():
+        if v is None:
+            continue
         if isinstance(v, float):
-            out[k] = Decimal(str(round(v, 3)))
+            precision = 5 if k in ("lat", "lng") else 3
+            out[k] = Decimal(str(round(v, precision)))
         else:
             out[k] = v
     return out
@@ -259,7 +324,7 @@ class DynamoDBBeaconStore(BeaconStore):
                 scan_kwargs["ExclusiveStartKey"] = last_key
 
             active.sort(key=lambda b: (b.get("timestamp_ist", ""), b.get("expires_at", 0)), reverse=True)
-            return active[: max(1, limit)]
+            return [_ensure_beacon_coords(b) for b in active[: max(1, limit)]]
         except Exception:
             return self.fallback.list_beacons(limit=limit)
 
@@ -270,11 +335,15 @@ class DynamoDBBeaconStore(BeaconStore):
         imd_category: str,
         fog_density_pct: float,
         summary: str,
+        lat: float | None = None,
+        lng: float | None = None,
     ) -> dict[str, Any]:
         now_epoch = int(time.time())
+        clean_corridor = (corridor or "NH-44 · North India Fog Corridor").strip()[:160]
+        resolved_lat, resolved_lng = _resolve_coordinates(clean_corridor, lat, lng)
         beacon: dict[str, Any] = {
             "beacon_id": _generate_beacon_id(),
-            "corridor": (corridor or "NH-44 · North India Fog Corridor").strip()[:160],
+            "corridor": clean_corridor,
             "visibility_m": round(max(1.0, float(visibility_m)), 1),
             "imd_category": _normalize_imd(imd_category, visibility_m),
             "fog_density_pct": round(min(100.0, max(0.0, float(fog_density_pct))), 1),
@@ -282,6 +351,8 @@ class DynamoDBBeaconStore(BeaconStore):
             "timestamp_ist": _now_ist_iso(),
             "expires_at": now_epoch + BEACON_TTL_SECONDS,
             "storage_mode": self.storage_mode,
+            "lat": resolved_lat,
+            "lng": resolved_lng,
         }
         try:
             self._table().put_item(Item=_to_dynamodb_item(beacon))
@@ -293,6 +364,8 @@ class DynamoDBBeaconStore(BeaconStore):
                 imd_category=imd_category,
                 fog_density_pct=fog_density_pct,
                 summary=summary,
+                lat=lat,
+                lng=lng,
             )
 
 

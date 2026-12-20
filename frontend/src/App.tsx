@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CapabilitiesResponse,
   CopilotDonePayload,
@@ -12,7 +12,7 @@ import type {
   ViewMode,
 } from './types/clearpath';
 import {
-  CORRIDOR_PRESETS,
+  DEFAULT_CORRIDOR,
   createBeacon,
   fetchBeacons,
   fetchCapabilities,
@@ -21,6 +21,20 @@ import {
   stopVoiceAlert,
   streamCopilotAnalysis,
 } from './services/api';
+import { downloadBlob } from './services/videoExporter';
+import {
+  fetchOpenWorldContext,
+  type OpenWorldContext,
+} from './services/openWorld';
+import type { HazardAnalysisResult } from './vision/LiveHazardDetector';
+import {
+  findNearestBeacon,
+  useGpsTelemetry,
+} from './hooks/useGpsTelemetry';
+import {
+  useVoiceCommands,
+  type VoiceCommand,
+} from './hooks/useVoiceCommands';
 import { TopBar } from './components/TopBar';
 import { TelemetryStrip } from './components/TelemetryStrip';
 import {
@@ -29,13 +43,79 @@ import {
 } from './components/SplitViewport';
 import { CopilotPanel } from './components/CopilotPanel';
 import { ArchitectureModal } from './components/ArchitectureModal';
+import { DriveModeHUD } from './components/DriveModeHUD';
+import {
+  FogMapModal,
+  type BroadcastLocationPayload,
+} from './components/FogMapModal';
 
 const AUTO_WATCH_INTERVAL_SEC = 12;
+const DEMO_SPEED_STEPS: Array<number | null> = [null, 0, 45, 75];
+
+function DriveModeLiveMirror({
+  viewportRef,
+}: {
+  viewportRef: React.RefObject<SplitViewportHandle | null>;
+}) {
+  const mirrorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastDrawMs = 0;
+
+    const draw = (nowMs: number) => {
+      rafId = requestAnimationFrame(draw);
+      if (nowMs - lastDrawMs < 32) return;
+      lastDrawMs = nowMs;
+
+      const target = mirrorCanvasRef.current;
+      const sources = viewportRef.current?.getCanvases();
+      if (!target || !sources?.canvas) return;
+
+      const src = sources.canvas;
+      if (src.width === 0 || src.height === 0) return;
+
+      if (target.width !== src.width || target.height !== src.height) {
+        target.width = src.width;
+        target.height = src.height;
+      }
+
+      const ctx = target.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(src, 0, 0, target.width, target.height);
+      if (
+        sources.overlayCanvas &&
+        sources.overlayCanvas.width > 0 &&
+        sources.overlayCanvas.height > 0
+      ) {
+        ctx.drawImage(
+          sources.overlayCanvas,
+          0,
+          0,
+          target.width,
+          target.height,
+        );
+      }
+    };
+
+    rafId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(rafId);
+  }, [viewportRef]);
+
+  return (
+    <canvas
+      ref={mirrorCanvasRef}
+      className="block h-full w-full object-cover"
+    />
+  );
+}
 
 export function App() {
   const viewportRef = useRef<SplitViewportHandle | null>(null);
   const latestTelemetryRef = useRef<FogTelemetry | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
+  const geocodeAbortRef = useRef<AbortController | null>(null);
+  const openWorldAbortRef = useRef<AbortController | null>(null);
   const uploadedUrlRef = useRef<string | null>(null);
   const voiceEnabledRef = useRef(true);
   const languageRef = useRef<CopilotLanguage>('en-IN');
@@ -75,11 +155,24 @@ export function App() {
   const [backendOnline, setBackendOnline] = useState(true);
 
   // Voice & Copilot configuration
-  const [corridor, setCorridor] = useState<string>(CORRIDOR_PRESETS[0]);
+  const [corridor, setCorridor] = useState<string>(DEFAULT_CORRIDOR);
+  const [isLocatingPath, setIsLocatingPath] = useState(false);
+  const [openWorldContext, setOpenWorldContext] =
+    useState<OpenWorldContext | null>(null);
+  const [isLoadingOpenWorld, setIsLoadingOpenWorld] = useState(false);
   const [language, setLanguage] = useState<CopilotLanguage>('en-IN');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isArchModalOpen, setIsArchModalOpen] = useState(false);
+  const [isDriveModeOpen, setIsDriveModeOpen] = useState(false);
+  const [isFogMapOpen, setIsFogMapOpen] = useState(false);
+  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>(
+    'environment',
+  );
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
+  const [hazardAnalysis, setHazardAnalysis] =
+    useState<HazardAnalysisResult | null>(null);
 
   // Live AWS Strands Copilot state
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -101,6 +194,61 @@ export function App() {
 
   voiceEnabledRef.current = voiceEnabled;
   languageRef.current = language;
+
+  // Derived safe speed limit (Copilot recommendation -> live IMD telemetry -> default 35 km/h)
+  const safeSpeedKmh =
+    copilotResult?.recommended_max_kmh ??
+    (telemetry ? IMD_META[telemetry.imd_category].safeSpeedKmh : 35);
+
+  // Live GPS telemetry + desktop Demo Speed simulator + overspeed alert chime
+  const gps = useGpsTelemetry({
+    safeSpeedKmh,
+    soundEnabled: voiceEnabled,
+  });
+
+  const handleCycleDemoSpeed = useCallback(() => {
+    const idx = DEMO_SPEED_STEPS.indexOf(gps.simulatedSpeedKmh);
+    const next = DEMO_SPEED_STEPS[(idx + 1) % DEMO_SPEED_STEPS.length];
+    gps.setSimulatedSpeedKmh(next);
+  }, [gps]);
+
+  const nearestBeaconText = useMemo(() => {
+    if (beacons.length === 0) return null;
+    if (gps.lat !== null && gps.lng !== null) {
+      const nearest = findNearestBeacon(gps.lat, gps.lng, beacons);
+      if (nearest) {
+        const imdLabel = IMD_META[nearest.beacon.imd_category].label;
+        return `${imdLabel} fog · ${nearest.distanceKm.toFixed(1)} km ahead (${nearest.beacon.corridor})`;
+      }
+    }
+    const latest = beacons[0];
+    return `${IMD_META[latest.imd_category].label} fog reported · ${latest.corridor}`;
+  }, [beacons, gps.lat, gps.lng]);
+
+  const handleToggleCameraFacing = useCallback(() => {
+    setCameraFacing((prev) =>
+      prev === 'environment' ? 'user' : 'environment',
+    );
+  }, []);
+
+  const handleRecordingStateChange = useCallback(
+    (recording: boolean, elapsedMs: number) => {
+      setIsRecording(recording);
+      setRecordingElapsedMs(elapsedMs);
+    },
+    [],
+  );
+
+  const handleToggleRecord = useCallback(async () => {
+    if (isRecording) {
+      const result = await viewportRef.current?.stopRecording();
+      if (result) {
+        downloadBlob(result.blob, result.filename);
+      }
+    } else {
+      viewportRef.current?.startRecording();
+    }
+  }, [isRecording]);
 
   // Fetch capabilities + initial beacons on boot
   const loadCapabilities = useCallback(async () => {
@@ -131,12 +279,54 @@ export function App() {
   useEffect(() => {
     return () => {
       analysisAbortRef.current?.abort();
+      geocodeAbortRef.current?.abort();
+      openWorldAbortRef.current?.abort();
       stopVoiceAlert();
       if (uploadedUrlRef.current) {
         URL.revokeObjectURL(uploadedUrlRef.current);
       }
     };
   }, []);
+
+  // Debounced Open-World OSM + Open-Meteo context lookup for custom paths or GPS fix
+  useEffect(() => {
+    const trimmed = corridor.trim();
+    const isCustomQuery =
+      trimmed.length >= 3 && trimmed !== DEFAULT_CORRIDOR && !trimmed.startsWith('GPS ');
+    const hasGps = gps.lat !== null && gps.lng !== null;
+
+    if (!isCustomQuery && !hasGps) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      openWorldAbortRef.current?.abort();
+      const controller = new AbortController();
+      openWorldAbortRef.current = controller;
+      setIsLoadingOpenWorld(true);
+
+      void fetchOpenWorldContext(
+        isCustomQuery
+          ? { query: trimmed }
+          : { lat: gps.lat ?? undefined, lng: gps.lng ?? undefined },
+        controller.signal,
+      )
+        .then((ctx) => {
+          if (!controller.signal.aborted && ctx) {
+            setOpenWorldContext(ctx);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setIsLoadingOpenWorld(false);
+          }
+        });
+    }, 600);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [corridor, gps.lat, gps.lng]);
 
   // Telemetry callback from SplitViewport
   const handleTelemetry = useCallback((next: FogTelemetry) => {
@@ -189,6 +379,73 @@ export function App() {
     setLanguage((prev) => (prev === 'en-IN' ? 'hi-IN' : 'en-IN'));
   }, []);
 
+  const handleDetectLocation = useCallback(async () => {
+    setIsLocatingPath(true);
+    geocodeAbortRef.current?.abort();
+
+    const formatCoordsLabel = (lat: number, lng: number) =>
+      `GPS ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+    const resolveCoordinates = async (): Promise<{
+      lat: number;
+      lng: number;
+    } | null> => {
+      if (gps.lat !== null && gps.lng !== null) {
+        return { lat: gps.lat, lng: gps.lng };
+      }
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        return null;
+      }
+      return new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) =>
+            resolve({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+            }),
+          () => resolve(null),
+          { enableHighAccuracy: true, timeout: 5000, maximumAge: 15000 },
+        );
+      });
+    };
+
+    try {
+      const coords = await resolveCoordinates();
+      if (!coords) {
+        setCorridor((prev) => prev.trim() || DEFAULT_CORRIDOR);
+        return;
+      }
+
+      const fallbackLabel = formatCoordsLabel(coords.lat, coords.lng);
+      const controller = new AbortController();
+      geocodeAbortRef.current = controller;
+
+      try {
+        const ctx = await fetchOpenWorldContext(
+          { lat: coords.lat, lng: coords.lng },
+          controller.signal,
+        );
+        if (ctx) {
+          setOpenWorldContext(ctx);
+          const resolvedLabel =
+            ctx.location?.label ||
+            [ctx.location?.road, ctx.location?.city].filter(Boolean).join(' · ') ||
+            fallbackLabel;
+          setCorridor(resolvedLabel);
+        } else {
+          setCorridor(fallbackLabel);
+        }
+      } catch {
+        setCorridor(fallbackLabel);
+      } finally {
+        if (geocodeAbortRef.current === controller) {
+          geocodeAbortRef.current = null;
+        }
+      }
+    } finally {
+      setIsLocatingPath(false);
+    }
+  }, [gps.lat, gps.lng]);
   // Source switching & local file upload
   const handleSelectSource = useCallback((source: InputSource) => {
     setInputSource(source);
@@ -288,10 +545,12 @@ export function App() {
             frame_ms: Number(t.frame_ms.toFixed(2)),
             airlight_rgb: t.airlight_rgb,
           },
-          corridor,
+          corridor: corridor.trim() || DEFAULT_CORRIDOR,
           language: languageRef.current,
           defogged_jpeg_b64: stripDataUri(snapshots?.defoggedJpegB64),
           raw_jpeg_b64: stripDataUri(snapshots?.rawJpegB64),
+          lat: gps.lat ?? openWorldContext?.location?.lat ?? null,
+          lng: gps.lng ?? openWorldContext?.location?.lng ?? null,
         },
         {
           onToolCall: (evt) => {
@@ -383,7 +642,15 @@ export function App() {
         setIsAnalyzing(false);
       }
     }
-  }, [corridor, loadBeacons, triggerVoicePlayback]);
+  }, [
+    corridor,
+    gps.lat,
+    gps.lng,
+    openWorldContext?.location?.lat,
+    openWorldContext?.location?.lng,
+    loadBeacons,
+    triggerVoicePlayback,
+  ]);
 
   // Auto-Watch (12s interval)
   useEffect(() => {
@@ -407,44 +674,92 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [autoWatch, isAnalyzing, handleAnalyzePath]);
 
-  // 1-Click Share Corridor Fog Alert Beacon
-  const handleBroadcastBeacon = useCallback(async () => {
-    setIsBroadcastingBeacon(true);
-    setBeaconError(null);
-    const t = latestTelemetryRef.current;
-    const visM = t ? Math.round(t.visibility_m) : 42;
-    const imdCat = t?.imd_category ?? 'VERY_DENSE';
-    const fogPct = t ? Number(t.fog_density_pct.toFixed(1)) : 82.0;
-    const imdLabel = IMD_META[imdCat].label;
+  // 1-Click Share Corridor Fog Alert Beacon (also used by FogMapModal & DriveModeHUD)
+  const handleBroadcastBeacon = useCallback(
+    async (override?: Partial<BroadcastLocationPayload>) => {
+      setIsBroadcastingBeacon(true);
+      setBeaconError(null);
+      const t = latestTelemetryRef.current;
+      const visM = t ? Math.round(t.visibility_m) : 42;
+      const imdCat = t?.imd_category ?? 'VERY_DENSE';
+      const fogPct = t ? Number(t.fog_density_pct.toFixed(1)) : 82.0;
+      const imdLabel = IMD_META[imdCat].label;
+      const targetCorridor =
+        (override?.corridor ?? corridor).trim() || DEFAULT_CORRIDOR;
+      const targetLat =
+        override?.lat ?? gps.lat ?? openWorldContext?.location?.lat ?? null;
+      const targetLng =
+        override?.lng ?? gps.lng ?? openWorldContext?.location?.lng ?? null;
 
-    try {
-      const created = await createBeacon({
-        corridor,
-        visibility_m: visM,
-        imd_category: imdCat,
-        fog_density_pct: fogPct,
-        summary: `${imdLabel} (~${visM}m visibility, ${fogPct}% veil) reported via ClearPath`,
-      });
-      setBeacons((prev) => [
-        created,
-        ...prev.filter((b) => b.beacon_id !== created.beacon_id),
-      ]);
-      setBeaconSuccessId(created.beacon_id);
-      window.setTimeout(() => {
-        setBeaconSuccessId((cur) =>
-          cur === created.beacon_id ? null : cur,
+      try {
+        const created = await createBeacon({
+          corridor: targetCorridor,
+          visibility_m: visM,
+          imd_category: imdCat,
+          fog_density_pct: fogPct,
+          summary: `${imdLabel} (~${visM}m visibility, ${fogPct}% veil) reported via ClearPath`,
+          lat: targetLat,
+          lng: targetLng,
+        });
+        setBeacons((prev) => [
+          created,
+          ...prev.filter((b) => b.beacon_id !== created.beacon_id),
+        ]);
+        setBeaconSuccessId(created.beacon_id);
+        window.setTimeout(() => {
+          setBeaconSuccessId((cur) =>
+            cur === created.beacon_id ? null : cur,
+          );
+        }, 3200);
+      } catch (err: unknown) {
+        setBeaconError(
+          err instanceof Error
+            ? err.message
+            : 'Failed to share fog alert.',
         );
-      }, 3200);
-    } catch (err: unknown) {
-      setBeaconError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to share fog alert.',
-      );
-    } finally {
-      setIsBroadcastingBeacon(false);
-    }
-  }, [corridor]);
+      } finally {
+        setIsBroadcastingBeacon(false);
+      }
+    },
+    [
+      corridor,
+      gps.lat,
+      gps.lng,
+      openWorldContext?.location?.lat,
+      openWorldContext?.location?.lng,
+    ],
+  );
+
+  // Hands-free Web Speech voice commands
+  const handleVoiceCommand = useCallback(
+    (command: VoiceCommand) => {
+      switch (command) {
+        case 'analyze':
+          if (!isAnalyzing) {
+            void handleAnalyzePath();
+          }
+          break;
+        case 'report_fog':
+          void handleBroadcastBeacon();
+          break;
+        case 'drive_mode':
+          setIsDriveModeOpen((prev) => !prev);
+          break;
+        case 'toggle_record':
+          void handleToggleRecord();
+          break;
+        case 'open_map':
+          setIsFogMapOpen((prev) => !prev);
+          break;
+      }
+    },
+    [isAnalyzing, handleAnalyzePath, handleBroadcastBeacon, handleToggleRecord],
+  );
+
+  const voiceCommands = useVoiceCommands({
+    onCommand: handleVoiceCommand,
+    lang: language,
+  });
 
   // Global Keyboard Shortcuts
   useEffect(() => {
@@ -453,11 +768,17 @@ export function App() {
         if (isArchModalOpen) {
           e.preventDefault();
           setIsArchModalOpen(false);
+        } else if (isFogMapOpen) {
+          e.preventDefault();
+          setIsFogMapOpen(false);
+        } else if (isDriveModeOpen) {
+          e.preventDefault();
+          setIsDriveModeOpen(false);
         }
         return;
       }
 
-      if (isArchModalOpen) return;
+      if (isArchModalOpen || isFogMapOpen || isDriveModeOpen) return;
 
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName ?? '';
@@ -505,6 +826,11 @@ export function App() {
           e.preventDefault();
           handleToggleVoice();
           break;
+        case 'd':
+        case 'D':
+          e.preventDefault();
+          setIsDriveModeOpen((prev) => !prev);
+          break;
         case 'Enter':
           if (tag !== 'BUTTON' && !isAnalyzing) {
             e.preventDefault();
@@ -520,6 +846,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     isArchModalOpen,
+    isFogMapOpen,
+    isDriveModeOpen,
     isAnalyzing,
     handleViewModeChange,
     handleToggleVoice,
@@ -540,6 +868,15 @@ export function App() {
         onToggleVoice={handleToggleVoice}
         onToggleLanguage={handleToggleLanguage}
         onOpenArchitecture={() => setIsArchModalOpen(true)}
+        onOpenDriveMode={() => setIsDriveModeOpen(true)}
+        onOpenFogMap={() => setIsFogMapOpen(true)}
+        beaconCount={beacons.length}
+        isRecording={isRecording}
+        recordingElapsedMs={recordingElapsedMs}
+        onToggleRecord={() => void handleToggleRecord()}
+        isVoiceCmdSupported={voiceCommands.isSupported}
+        isVoiceCmdListening={voiceCommands.isListening}
+        onToggleVoiceCommand={voiceCommands.toggle}
       />
 
       {/* Main Split Workspace (68–69% Hero Video Stage / 31–32% AWS Fog Assistant Sidebar) */}
@@ -549,6 +886,8 @@ export function App() {
           <SplitViewport
             ref={viewportRef}
             inputSource={inputSource}
+            cameraFacing={cameraFacing}
+            egoSpeedKmh={gps.speedKmh}
             uploadedFile={uploadedFile}
             params={dehazeParams}
             telemetry={telemetry}
@@ -558,12 +897,24 @@ export function App() {
             onAutoSweepChange={handleAutoSweepChange}
             onSimFogChange={handleSimFogChange}
             onTelemetry={handleTelemetry}
+            onHazardAnalysis={setHazardAnalysis}
+            onRecordingStateChange={handleRecordingStateChange}
+            onRecordingError={(msg) => setCopilotError(msg)}
             onRendererInfo={handleRendererInfo}
             onDropFile={handleUploadFile}
             onFallbackToDemo={() => handleSelectSource('demo_day')}
           />
 
-          <TelemetryStrip telemetry={telemetry} rendererInfo={rendererInfo} />
+          <TelemetryStrip
+            telemetry={telemetry}
+            rendererInfo={rendererInfo}
+            speedKmh={gps.speedKmh}
+            safeSpeedKmh={safeSpeedKmh}
+            isOverspeeding={gps.isOverspeeding}
+            simulatedSpeedKmh={gps.simulatedSpeedKmh}
+            onCycleDemoSpeed={handleCycleDemoSpeed}
+            hazardAnalysis={hazardAnalysis}
+          />
         </div>
 
         {/* Right Column: One Cohesive AWS Fog Assistant Sidebar with Segmented Tabs */}
@@ -577,6 +928,10 @@ export function App() {
             onRetryCapabilities={() => void loadCapabilities()}
             corridor={corridor}
             onCorridorChange={setCorridor}
+            onDetectLocation={() => void handleDetectLocation()}
+            isLocatingPath={isLocatingPath}
+            openWorldContext={openWorldContext}
+            isLoadingOpenWorld={isLoadingOpenWorld}
             language={language}
             isAnalyzing={isAnalyzing}
             autoWatch={autoWatch}
@@ -613,6 +968,41 @@ export function App() {
         isOpen={isArchModalOpen}
         onClose={() => setIsArchModalOpen(false)}
         capabilities={capabilities}
+      />
+
+      {/* Full-Screen Mobile / Windshield Drive Mode HUD */}
+      <DriveModeHUD
+        isOpen={isDriveModeOpen}
+        onClose={() => setIsDriveModeOpen(false)}
+        telemetry={telemetry}
+        liveSpeedKmh={gps.speedKmh}
+        isOverspeeding={gps.isOverspeeding}
+        nearestBeaconText={nearestBeaconText}
+        isVoiceListening={voiceCommands.isListening}
+        onToggleVoiceCommand={voiceCommands.toggle}
+        onAnalyzeNow={() => void handleAnalyzePath()}
+        onBroadcastBeacon={() => void handleBroadcastBeacon()}
+        cameraFacing={cameraFacing}
+        onToggleCameraFacing={handleToggleCameraFacing}
+        recommendedMaxKmh={safeSpeedKmh}
+      >
+        <DriveModeLiveMirror viewportRef={viewportRef} />
+      </DriveModeHUD>
+
+      {/* Live Highway Fog Patch Beacon Map Modal */}
+      <FogMapModal
+        isOpen={isFogMapOpen}
+        onClose={() => setIsFogMapOpen(false)}
+        beacons={beacons}
+        userLat={gps.lat}
+        userLng={gps.lng}
+        gpsStatus={gps.status}
+        currentSpeedKmh={gps.speedKmh}
+        safeSpeedKmh={safeSpeedKmh}
+        isOverspeeding={gps.isOverspeeding}
+        activeCorridor={corridor.trim() || DEFAULT_CORRIDOR}
+        onBroadcastHere={(payload) => handleBroadcastBeacon(payload)}
+        isBroadcasting={isBroadcastingBeacon}
       />
     </div>
   );

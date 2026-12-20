@@ -31,6 +31,7 @@ from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools.metrics import MetricUnit
 
 from aws_services.beacon_store import get_beacon_store
+from aws_services.open_world import get_open_world_context, search_places
 from copilot.agent import run_copilot_analysis_sync, stream_copilot_analysis
 from copilot.model_factory import detect_provider_info
 
@@ -89,10 +90,12 @@ class CopilotTelemetryPayload(BaseModel):
 
 class CopilotAnalyzeRequest(BaseModel):
     telemetry: CopilotTelemetryPayload
-    corridor: str = "Yamuna Expressway · KM 42 (Noida -> Agra)"
+    corridor: str = "Current Road · Any Path"
     language: CopilotLanguageLiteral = "en-IN"
     defogged_jpeg_b64: str | None = None
     raw_jpeg_b64: str | None = None
+    lat: float | None = Field(default=None, ge=-90.0, le=90.0)
+    lng: float | None = Field(default=None, ge=-180.0, le=180.0)
 
 
 class CreateBeaconRequest(BaseModel):
@@ -101,6 +104,8 @@ class CreateBeaconRequest(BaseModel):
     imd_category: IMDCategoryLiteral = "VERY_DENSE"
     fog_density_pct: float = Field(..., ge=0.0, le=100.0)
     summary: str = Field(..., min_length=3, max_length=280)
+    lat: float | None = Field(default=None, ge=-90.0, le=90.0)
+    lng: float | None = Field(default=None, ge=-180.0, le=180.0)
 
 
 # ---------------------------------------------------------------------------
@@ -219,6 +224,8 @@ async def analyze_copilot_sync(req: CopilotAnalyzeRequest) -> dict[str, Any]:
         language=req.language,
         defogged_jpeg_b64=req.defogged_jpeg_b64,
         raw_jpeg_b64=req.raw_jpeg_b64,
+        lat=req.lat,
+        lng=req.lng,
         settings=settings,
     )
     _emit_copilot_emf_metrics(req.telemetry, str(result.get("provider", "strands-local-runtime")))
@@ -238,6 +245,8 @@ async def analyze_copilot_stream(req: CopilotAnalyzeRequest) -> StreamingRespons
                 language=req.language,
                 defogged_jpeg_b64=req.defogged_jpeg_b64,
                 raw_jpeg_b64=req.raw_jpeg_b64,
+                lat=req.lat,
+                lng=req.lng,
                 settings=settings,
             ):
                 if event_name == "done" and isinstance(payload, dict):
@@ -276,6 +285,8 @@ async def create_beacon(req: CreateBeaconRequest) -> dict[str, Any]:
         imd_category=req.imd_category,
         fog_density_pct=req.fog_density_pct,
         summary=req.summary,
+        lat=req.lat,
+        lng=req.lng,
     )
     logger.info(
         "fog_beacon_created",
@@ -287,3 +298,22 @@ async def create_beacon(req: CreateBeaconRequest) -> dict[str, Any]:
         },
     )
     return beacon
+
+
+@app.get("/api/open-world/context")
+async def open_world_context(
+    q: str | None = Query(default=None, max_length=160),
+    query: str | None = Query(default=None, max_length=160),
+    lat: float | None = Query(default=None, ge=-90.0, le=90.0),
+    lng: float | None = Query(default=None, ge=-180.0, le=180.0),
+) -> dict[str, Any]:
+    effective_query = (query or q or "").strip() or None
+    return get_open_world_context(query=effective_query, lat=lat, lng=lng)
+
+
+@app.get("/api/open-world/search")
+async def open_world_search(
+    q: str = Query(..., min_length=1, max_length=160),
+    limit: int = Query(default=5, ge=1, le=10),
+) -> dict[str, Any]:
+    return {"results": search_places(q, limit=limit)}

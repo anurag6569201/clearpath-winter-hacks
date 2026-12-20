@@ -16,6 +16,7 @@ from typing import Any
 from strands import tool
 
 from aws_services.beacon_store import get_beacon_store
+from aws_services.open_world import get_open_world_context
 from aws_services.polly import synthesize_voice_alert
 from aws_services.rekognition import (
     build_hautiere_recovery_proof,
@@ -57,6 +58,7 @@ def register_request_context(
         "frame_id": frame_id,
         "imd_result": None,
         "rekognition_proof": None,
+        "open_world": None,
         "beacon": None,
         "audio_base64": None,
         "voice_meta": None,
@@ -175,9 +177,9 @@ def compute_imd_and_safe_speed_data(
         headlight_mode = "STANDARD_LOW_BEAM"
 
     nhai_guidance = (
-        "NHAI fog protocol: Stay in middle lane using left edge-line markings, "
-        "avoid high beams (severe back-scatter), do NOT drive with hazard blinkers on "
-        "(use blinkers only if halted on emergency shoulder)."
+        "Fog driving protocol: Stay centered in your lane using road-edge markings, "
+        "avoid high beams (severe back-scatter), and do NOT drive with hazard blinkers on "
+        "(use blinkers only if halted safely off the road)."
     )
 
     return {
@@ -204,17 +206,17 @@ def classify_imd_and_safe_speed(
     fog_density_pct: float,
     road_surface: str = "expressway",
 ) -> dict[str, Any]:
-    """Classify India Meteorological Department (IMD) fog severity and safe speed limit.
+    """Classify visibility fog severity tier (IMD/WMO bands) and compute safe speed limit.
 
-    Uses IMD India visibility thresholds (<50m Very Dense, 50-199m Dense,
+    Uses visibility thresholds (<50m Very Dense, 50-199m Dense,
     200-499m Moderate, 500-999m Shallow, >=1000m Clear) combined with the
-    physical stopping-distance envelope (d_stop <= 0.85 * visibility_m) and
-    NHAI winter expressway safety rules.
+    physical stopping-distance envelope (d_stop <= 0.85 * visibility_m) for
+    any road, street, or highway.
 
     Args:
         visibility_m: Estimated forward Koschmieder visibility in meters.
         fog_density_pct: Measured atmospheric Fog Density Index percentage (0-100).
-        road_surface: Road surface grip profile ('expressway', 'wet_winter_dew', 'dry_asphalt').
+        road_surface: Road surface grip profile ('expressway', 'city_arterial', 'wet_winter_dew', 'dry_asphalt').
 
     Returns:
         Dictionary with imd_category, risk_level, recommended_max_kmh,
@@ -308,9 +310,9 @@ def publish_fog_hazard_beacon(
     Call this tool automatically when visibility drops below 50 meters (VERY_DENSE).
 
     Args:
-        corridor: Highway or expressway corridor name and milestone.
+        corridor: Road, street, highway, or GPS location label.
         visibility_m: Estimated visibility in meters.
-        imd_category: IMD fog tier ('VERY_DENSE', 'DENSE', 'MODERATE', 'SHALLOW', 'CLEAR').
+        imd_category: Fog visibility tier ('VERY_DENSE', 'DENSE', 'MODERATE', 'SHALLOW', 'CLEAR').
         fog_density_pct: Fog Density Index percentage (0-100).
         summary: Short factual description of the fog hazard pocket.
 
@@ -371,9 +373,37 @@ def prepare_voice_safety_alert(
     return meta
 
 
+@tool
+def fetch_open_world_road_weather(
+    corridor: str,
+    lat: float | None = None,
+    lng: float | None = None,
+) -> dict[str, Any]:
+    """Fetch live open-world road geocoding (OpenStreetMap) and weather/fog risk (Open-Meteo).
+
+    Resolves any road, street, city, highway, or GPS coordinate pair worldwide
+    with zero API keys to enrich driving guidance with live temperature, humidity,
+    dew-point spread, meteorological visibility, and WMO fog risk.
+
+    Args:
+        corridor: Road, street, city, or highway name.
+        lat: Optional WGS84 latitude in decimal degrees.
+        lng: Optional WGS84 longitude in decimal degrees.
+
+    Returns:
+        Open-world context dict with source, location, weather, fog_risk, and summary.
+    """
+    ctx = get_open_world_context(query=corridor, lat=lat, lng=lng)
+    artifacts = _get_active_artifacts()
+    if artifacts is not None:
+        artifacts["open_world"] = ctx
+    return ctx
+
+
 COPILOT_TOOLS = [
     classify_imd_and_safe_speed,
     benchmark_visibility_recovery,
+    fetch_open_world_road_weather,
     publish_fog_hazard_beacon,
     prepare_voice_safety_alert,
 ]

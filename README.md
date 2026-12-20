@@ -16,12 +16,12 @@
 
 ---
 
-**ClearPath AI** turns any standard smartphone, dashcam, or laptop camera into a **real-time atmospheric fog-clearing cockpit (`59–61 FPS`, `2.3–3.2 ms` on edge GPU)** paired with an **AWS Strands Agents AI Fog Copilot** that streams live multi-tool safety diagnostics, speaks hands-free **Indian English / Hindi (`en-IN` / `hi-IN`)** warnings, and broadcasts crowdsourced **2-hour TTL Fog Patch Beacons** via AWS SAM.
+**ClearPath AI** turns any standard smartphone, dashcam, or laptop camera into a **real-time atmospheric fog-clearing cockpit (`59–61 FPS`, `1.9–3.0 ms` on edge GPU)** paired with an **AWS Strands Agents AI Fog Copilot** that streams live multi-tool safety diagnostics, speaks hands-free **Indian English / Hindi (`en-IN` / `hi-IN`)** warnings via **Amazon Polly**, verifies vehicle recovery with **Amazon Rekognition**, and broadcasts crowdsourced **2-hour TTL Fog Patch Beacons** via **Amazon DynamoDB** & AWS SAM.
 
 <p align="center">
-  <img src="docs/cockpit-split-screen.png" alt="ClearPath AI minimal classic split-screen cockpit with live AWS Fog Assistant" width="100%" />
+  <img src="docs/cockpit-split-screen.png" alt="ClearPath AI minimal classic split-screen cockpit on real mountain-road heavy fog with live AWS Fog Assistant" width="100%" />
   <br />
-  <em>Live 1440×900 cockpit (<code>Clear View</code>): Raw dense winter fog (left) vs. WebGL2 FP16 atmospheric restoration (right) with borderless live telemetry (22 m · 66% Fog Density · +119% Contrast · 60 FPS), calm Advisory Card (<code>≤ 25 km/h</code>), and 4/4 AWS Strands <code>@tool</code> execution trace in the <code>Steps</code> tab.</em>
+  <em>Live 1440×900 cockpit (<code>Clear View</code> on real mountain-road heavy fog): Raw dense fog (left) vs. WebGL2 FP16 atmospheric restoration (right) revealing roadside forest & vehicles ahead with live telemetry (38 m · 48% Fog Density · 60 FPS · 2.7 ms), calm Advisory Card (<code>≤ 25 km/h</code>), Amazon Polly <code>Kajal</code> voice audio, and 4/4 AWS Strands <code>@tool</code> trace in the <code>Steps</code> tab.</em>
 </p>
 
 ---
@@ -30,8 +30,8 @@
 
 | **Mode 2 · `Path Guide` (ADAS Lanes + Brake Saliency + `Proof` Tab)** | **Mode 3 · `Fog Map` (`1 − t(x)` Optical Veil + `Alerts` Tab)** |
 | :---: | :---: |
-| <img src="docs/clearpath-corridor.png" alt="Path Guide ADAS Corridor, Brake-Light Brackets, and Proof Tab" width="100%" /> | <img src="docs/fog-density-heatmap.png" alt="Fog Map Turbo Density Heatmap, Legend, and Alerts Tab" width="100%" /> |
-| *Perspective drivable corridor guides + crimson brake-light distance brackets (`24m`, `12m`, `15m`, `8m`) alongside live Hautière `Proof` metrics (`+187%` edges, `+130%` contrast, `0.1%` clipping).* | *Live Turbo visualization of estimated optical attenuation `1 − t(x)` with slim `Clear 0% – Dense 100%` legend and live `Alerts` Fog Patch Beacons (`AWS SAM Local · 2h TTL`).* |
+| <img src="docs/clearpath-corridor.png" alt="Path Guide ADAS Corridor, Brake-Light Detection, and Live Amazon Rekognition Proof Tab" width="100%" /> | <img src="docs/fog-density-heatmap.png" alt="Fog Map Turbo Density Heatmap, Legend, and Live DynamoDB Alerts Tab" width="100%" /> |
+| *Perspective drivable corridor guides (`15m`, `8m`) + brake-light detection on real mountain-road fog alongside live **Amazon Rekognition** `Proof` metrics (`+234%` visible road edges, `0.2%` clipping, newly recovered **`Car (+1)`**).* | *Live Turbo visualization of estimated optical attenuation `1 − t(x)` with slim `Clear 0% – Dense 100%` legend and live **`Alerts`** Fog Patch Beacons persisted in **Amazon DynamoDB (`2h TTL`)**.* |
 
 <p align="center">
   <img src="docs/architecture-modal.png" alt="In-app How ClearPath Works with AWS 3-Column Editorial Modal" width="92%" />
@@ -71,17 +71,17 @@ ClearPath maps live physics-derived visibility directly onto **official India Me
 
 All metrics below were live-captured in a real `1440×900` Chromium WebGL2 session (`ANGLE Metal Renderer: Apple M5`, `1280×720` highway stream) with zero console errors and zero frame drops:
 
-### 1. Dawn Dense Winter Fog (`dense-morning-fog.mp4` · Mode 1 `Clear View`)
+### 1. Real Mountain-Road Heavy Fog (`dense-morning-fog.mp4` · Mode 1 `Clear View` & Mode 2 `Path Guide`)
 
 | Metric | Raw Fog Input | ClearPath AI Output | Measured Delta / Status |
 | :--- | :---: | :---: | :---: |
-| **Edge GPU Throughput** | — | **`59–61 FPS`** (**`2.3–3.2 ms`**) | `WebGL2 FP16` real-time (<16.6 ms budget) |
-| **Koschmieder Visibility ($V$)** | `21 m` | `21 m` *(live ROI transmission)* | **IMD `VERY_DENSE`** (`≤ 25 km/h` Red Alert) |
-| **Fog Density Index (FDI)** | `67.5%` *(67.2–67.5%)* | Live `1 − t(x)` veil map | Quantified optical attenuation |
-| **Hautière RMS Contrast** | `0.10` | **`0.23`** | **`+130%` Contrast Recovery** (`+130–131%`) |
-| **Visible Road Edges (Sobel)** | `12.1%` | **`34.2%`** | **`+183%` Edge Recovery** |
-| **Saturation Clip Guard ($\sigma_{\text{sat}}$)** | — | **`0.2%`** | **Artifact-Free** (`≤ 2.5%` Hautière limit) |
-| **AWS Strands Copilot Trace** | — | **`4 / 4 @tool` calls** | `2 cycles · 4 tools · 38 ms` (live SSE stream) |
+| **Edge GPU Throughput** | — | **`60–61 FPS`** (**`1.9–2.7 ms`**) | `WebGL2 FP16` real-time (<16.6 ms budget) |
+| **Koschmieder Visibility ($V$)** | `36–41 m` | `36–41 m` *(live ROI transmission)* | **IMD `VERY_DENSE`** (`≤ 25 km/h` Red Alert) |
+| **Fog Density Index (FDI)** | `46–49%` | Live `1 − t(x)` veil map | Quantified optical attenuation |
+| **Visible Road Edges (Sobel)** | `8.5–9.1%` | **`27.4–28.4%`** | **`+201%` to `+234%` Edge Recovery** |
+| **Amazon Rekognition A/B Proof** | `1 Car` (`Fog 99.5%`) | **`2 Cars`** (`Fog 85.3%`) | **Newly Recovered `Car (+1)`** after defogging |
+| **Saturation Clip Guard ($\sigma_{\text{sat}}$)** | — | **`0.2–0.4%`** | **Artifact-Free** (`≤ 2.5%` Hautière limit) |
+| **AWS Strands + Cloud Trace** | — | **`4 / 4 @tool` calls** | `2 cycles · 4 tools · 1349 ms` (live Rekognition, Polly `Kajal`, DynamoDB TTL) |
 
 ### 2. Night Fog & Oncoming High-Beam Glare (`night-fog-headlights.mp4` · Mode 4 `Night Safe`)
 
@@ -214,7 +214,7 @@ ClearPath uses a **4-tier provider factory** ([`backend/copilot/model_factory.py
 ```text
 clearpath-winter-hacks/
 ├── frontend/                   # React 19 + TypeScript + Tailwind v4 + WebGL2 FP16 Vision Engine
-│   ├── public/demos/           # Bundled 720p Dawn Fog & Night Fog demo clips
+│   ├── public/demos/           # Bundled 720p30 Mountain Fog (real dashcam) & Night Fog clips
 │   ├── src/vision/             # Koschmieder DCP shaders, Fast Guided Filter, ADAS & metrics
 │   ├── src/components/         # Minimal classic darkroom cockpit + How AWS Works modal
 │   └── vite.config.ts          # Env-aware /api proxy (VITE_API_PROXY_TARGET)

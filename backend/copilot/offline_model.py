@@ -61,7 +61,7 @@ def _extract_telemetry_context(
         "raw_edge_density_pct": 18.0,
         "defog_edge_density_pct": 58.0,
         "brake_lights_detected": 0,
-        "corridor": "Yamuna Expressway · KM 42 (Noida -> Agra)",
+        "corridor": "Current Road · Any Path",
         "language": "en-IN",
         "frame_id": "latest",
     }
@@ -146,7 +146,7 @@ def _build_spoken_messages(ctx: dict[str, Any]) -> tuple[str, str]:
     else:
         speed = 70 if vis < 1000 else 80
         en = (
-            f"Visibility is {vis} meters with light winter haze. "
+            f"Visibility is {vis} meters with light haze. "
             f"Maintain safe cruising speed under {speed} kilometers per hour."
         )
         hi = (
@@ -210,7 +210,7 @@ class ClearPathOfflineModel(Model):
         if not tool_results:
             vis = float(ctx.get("visibility_m", 45.0))
             fdi = float(ctx.get("fog_density_pct", 78.0))
-            corridor = str(ctx.get("corridor") or "Yamuna Expressway · KM 42 (Noida -> Agra)")
+            corridor = str(ctx.get("corridor") or "").strip() or "Current Road · Any Path"
             language = str(ctx.get("language") or "en-IN")
             frame_id = str(ctx.get("frame_id") or "latest")
             imd_hint = str(ctx.get("imd_category") or ("VERY_DENSE" if vis < 50 else "DENSE"))
@@ -246,6 +246,19 @@ class ClearPathOfflineModel(Model):
                     },
                 ),
             ]
+
+            # Fetch live Open-World OSM + Open-Meteo road weather when GPS/geocoded coords are supplied
+            if ctx.get("lat") is not None and ctx.get("lng") is not None:
+                planned_calls.append(
+                    (
+                        "fetch_open_world_road_weather",
+                        {
+                            "corridor": corridor,
+                            "lat": float(ctx["lat"]),
+                            "lng": float(ctx["lng"]),
+                        },
+                    )
+                )
 
             # Automatically broadcast a 2-hour TTL Fog Patch Beacon in critical zero-visibility fog
             if vis < 50.0:
@@ -300,13 +313,14 @@ class ClearPathOfflineModel(Model):
         # Cycle 2: Synthesize crisp, telemetry-grounded advisory directly from real tool results
         imd_data = tool_results.get("classify_imd_and_safe_speed", {})
         proof_data = tool_results.get("benchmark_visibility_recovery", {})
+        open_world_data = tool_results.get("fetch_open_world_road_weather", {})
         beacon_data = tool_results.get("publish_fog_hazard_beacon", {})
         voice_data = tool_results.get("prepare_voice_safety_alert", {})
 
         vis = int(round(float(ctx.get("visibility_m", 45))))
         fdi = round(float(ctx.get("fog_density_pct", 78.0)), 1)
         brakes = int(ctx.get("brake_lights_detected", 0) or 0)
-        corridor = str(ctx.get("corridor") or "Yamuna Expressway · KM 42")
+        corridor = str(ctx.get("corridor") or "").strip() or "Current Road · Any Path"
 
         imd_cat = str(imd_data.get("imd_category") or ctx.get("imd_category") or "VERY_DENSE")
         max_kmh = int(imd_data.get("recommended_max_kmh") or 25)
@@ -333,10 +347,19 @@ class ClearPathOfflineModel(Model):
             else ""
         )
 
+        weather_clause = ""
+        ow_weather = open_world_data.get("weather")
+        if isinstance(ow_weather, dict) and ow_weather.get("temperature_c") is not None:
+            temp_c = ow_weather["temperature_c"]
+            rh_pct = ow_weather.get("relative_humidity_pct")
+            ow_risk = open_world_data.get("fog_risk", "UNKNOWN")
+            rh_part = f", {int(round(float(rh_pct)))}% RH" if rh_pct is not None else ""
+            weather_clause = f" Live Open-Meteo: {temp_c}°C{rh_part} ({ow_risk} fog risk)."
+
         advisory_text = (
-            f"IMD {imd_cat.replace('_', ' ')} Fog ({vis}m visibility, {fdi}% density) on {corridor}.{brake_clause} "
+            f"{imd_cat.replace('_', ' ').title()} Fog ({vis}m visibility, {fdi}% density) on {corridor}.{brake_clause} "
             f"Cap speed at <={max_kmh} km/h (stopping envelope {stop_m}m), run low beams + fog lamps only, "
-            f"and hold a {gap_s}s following gap.{rek_clause}{beacon_clause}"
+            f"and hold a {gap_s}s following gap.{rek_clause}{weather_clause}{beacon_clause}"
         )
 
         # Stream in natural readable chunks so SSE text_delta renders smoothly

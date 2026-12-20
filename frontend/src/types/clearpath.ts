@@ -86,6 +86,11 @@ export interface DehazeEngineInterface {
     renderer: string;
   };
   resize(width: number, height: number): void;
+  reset?: () => void;
+  getCanvases?: () => {
+    canvas: HTMLCanvasElement;
+    overlayCanvas: HTMLCanvasElement | null;
+  };
   dispose(): void;
 }
 
@@ -125,6 +130,8 @@ export interface CopilotAnalyzeRequest {
   language: CopilotLanguage;
   defogged_jpeg_b64?: string | null;
   raw_jpeg_b64?: string | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface ToolTraceStep {
@@ -187,6 +194,8 @@ export interface FogBeacon {
   timestamp_ist: string;
   expires_at: number;
   storage_mode: BeaconStorageMode;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface CreateBeaconRequest {
@@ -195,4 +204,6 @@ export interface CreateBeaconRequest {
   imd_category: IMDCategory;
   fog_density_pct: number;
   summary: string;
+  lat?: number | null;
+  lng?: number | null;
 }

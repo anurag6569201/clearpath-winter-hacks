@@ -173,10 +173,14 @@ export const VIEW_MODE_MAP: Record<ViewMode, ViewModeInfo> = {
   night_amber: VIEW_MODES[3],
 };
 
+export const DEFAULT_CORRIDOR = 'Current Road · Any Path';
+
 export const CORRIDOR_PRESETS = [
+  'Current Road · Any Path',
+  'Local Fog Road',
+  'I-95 Highway',
   'Yamuna Expressway · KM 42 (Noida -> Agra)',
   'Delhi–Meerut Expy · Ghaziabad',
-  'GT Karnal Road · Sonipat',
   'NH-44 · Ambala Fog Belt',
 ] as const;
 

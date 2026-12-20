@@ -73,8 +73,22 @@ const OVERLAY_W = 320;
 const OVERLAY_H = 180;
 const MAX_PROC_WIDTH = 1280;
 
+// Temporal EMA & adaptive glare-clamping constants for real-world dashcam stability
+const DEFAULT_AIRLIGHT: [number, number, number] = [0.84, 0.86, 0.89];
+const AIRLIGHT_EMA_TAU_SEC = 0.65;
+const AIRLIGHT_MAX_SLEW_PER_SEC = 0.06;
+const AIRLIGHT_CHROMA_MAX_DEV = 0.08;
+const AIRLIGHT_DAY_MIN = 0.62;
+const AIRLIGHT_DAY_MAX = 0.94;
+const AIRLIGHT_NIGHT_MIN = 0.56;
+const AIRLIGHT_NIGHT_MAX = 0.86;
+
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+function round3(v: number): number {
+  return Math.round(v * 1000) / 1000;
 }
 
 export class DehazeEngine implements DehazeEngineInterface {
@@ -149,6 +163,11 @@ export class DehazeEngine implements DehazeEngineInterface {
   private hasRenderedFrame = false;
   private lastSourceKey = '';
 
+  // Temporal EMA smoothed atmospheric light A (wiper/bump/headlight-glare immune)
+  private smoothedAirlight: [number, number, number] = [...DEFAULT_AIRLIGHT];
+  private airlightSmoothingInitialized = false;
+  private lastAirlightTimeSec: number | null = null;
+
   // Bound event listeners for clean disposal
   private readonly handleContextLost: (ev: Event) => void;
   private readonly handleContextRestored: () => void;
@@ -171,6 +190,7 @@ export class DehazeEngine implements DehazeEngineInterface {
       this.contextLost = false;
       this.procW = 0;
       this.procH = 0;
+      this.reset();
       this.initWebGL2();
     };
 
@@ -226,6 +246,81 @@ export class DehazeEngine implements DehazeEngineInterface {
     }
   }
 
+  /**
+   * Resets temporal EMA smoothing, telemetry history, and overlay tracking.
+   * Automatically invoked on source switches and WebGL context recovery.
+   */
+  public reset(): void {
+    this.telemetry.reset();
+    this.pathOverlay.reset();
+    this.frameCount = 0;
+    this.smoothedAirlight = [...DEFAULT_AIRLIGHT];
+    this.airlightSmoothingInitialized = false;
+    this.lastAirlightTimeSec = null;
+  }
+
+  /**
+   * Exposes the primary rendered canvas (WebGL2 or Canvas2D fallback) and optional
+   * ADAS overlay canvas so external recorders (e.g. CanvasVideoRecorder) can capture them.
+   */
+  public getCanvases(): {
+    canvas: HTMLCanvasElement;
+    overlayCanvas: HTMLCanvasElement | null;
+  } {
+    return {
+      canvas: this.canvas,
+      overlayCanvas: this.overlayCanvas,
+    };
+  }
+
+  /**
+   * Returns a copy of the temporally smoothed, glare-clamped atmospheric light A (RGB 0..1).
+   */
+  public getSmoothedAirlight(): [number, number, number] {
+    return [
+      this.smoothedAirlight[0],
+      this.smoothedAirlight[1],
+      this.smoothedAirlight[2],
+    ];
+  }
+
+  /**
+   * Cleanly composites the current rendered frame (WebGL2 or Canvas2D fallback)
+   * plus the optional ADAS overlay canvas onto a target 2D canvas or context.
+   * Returns true if a valid frame was composited.
+   */
+  public compositeToCanvas(
+    target: HTMLCanvasElement | CanvasRenderingContext2D,
+  ): boolean {
+    if (this.disposed || this.contextLost || !this.hasRenderedFrame) {
+      return false;
+    }
+    const ctx =
+      target instanceof HTMLCanvasElement ? target.getContext('2d') : target;
+    if (!ctx) return false;
+
+    const targetW = ctx.canvas.width;
+    const targetH = ctx.canvas.height;
+    if (
+      targetW === 0 ||
+      targetH === 0 ||
+      this.canvas.width === 0 ||
+      this.canvas.height === 0
+    ) {
+      return false;
+    }
+
+    ctx.drawImage(this.canvas, 0, 0, targetW, targetH);
+    if (
+      this.overlayCanvas &&
+      this.overlayCanvas.width > 0 &&
+      this.overlayCanvas.height > 0
+    ) {
+      ctx.drawImage(this.overlayCanvas, 0, 0, targetW, targetH);
+    }
+    return true;
+  }
+
   public renderFrame(
     source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement,
     timeSec: number,
@@ -238,17 +333,16 @@ export class DehazeEngine implements DehazeEngineInterface {
     const { width: srcW, height: srcH, key: sourceKey } = dims;
     if (sourceKey !== this.lastSourceKey) {
       this.lastSourceKey = sourceKey;
-      this.telemetry.reset();
-      this.pathOverlay.reset();
-      this.frameCount = 0;
+      this.reset();
     }
 
     const startMs = performance.now();
+    const airlight = this.updateSmoothedAirlight(timeSec);
 
     if (this.gl && this.backend !== 'canvas2d-fallback') {
-      this.renderFrameWebGL(source, srcW, srcH, timeSec);
+      this.renderFrameWebGL(source, srcW, srcH, timeSec, airlight);
     } else if (this.ctx2d) {
-      this.renderFrameCanvas2D(source, srcW, srcH, timeSec);
+      this.renderFrameCanvas2D(source, srcW, srcH, timeSec, airlight);
     } else {
       return null;
     }
@@ -258,7 +352,15 @@ export class DehazeEngine implements DehazeEngineInterface {
     this.telemetry.recordFrameTiming(endMs, endMs - startMs);
     this.frameCount++;
 
-    const snapshot = this.telemetry.getSnapshot();
+    const rawSnapshot = this.telemetry.getSnapshot();
+    const snapshot: FogTelemetry = {
+      ...rawSnapshot,
+      airlight_rgb: [
+        round3(airlight[0]),
+        round3(airlight[1]),
+        round3(airlight[2]),
+      ],
+    };
 
     // Draw smooth 60 FPS ADAS corridor & brake-light target boxes on overlayCanvas
     if (this.overlayCanvas) {
@@ -272,6 +374,86 @@ export class DehazeEngine implements DehazeEngineInterface {
     }
 
     return snapshot;
+  }
+
+  /**
+   * Computes frame-rate-independent EMA temporal smoothing + slew-rate limiting +
+   * adaptive night/headlight glare clamping on atmospheric light A so real-world
+   * dashcam footage with wiper sweeps, road bumps, or oncoming headlights stays flicker-free.
+   */
+  private updateSmoothedAirlight(timeSec: number): [number, number, number] {
+    const raw = this.telemetry.getAirlight();
+    const isNightMode = this.params.viewMode === 'night_amber';
+    const minA = isNightMode ? AIRLIGHT_NIGHT_MIN : AIRLIGHT_DAY_MIN;
+    const maxA = isNightMode ? AIRLIGHT_NIGHT_MAX : AIRLIGHT_DAY_MAX;
+
+    // 1. Adaptive night/headlight glare clamping per channel
+    let tr = clamp(raw[0], minA, maxA);
+    let tg = clamp(raw[1], minA, maxA);
+    let tb = clamp(raw[2], minA, maxA);
+
+    // 2. Chromatic spike suppression (rejects colored LED/halogen headlight glare bias)
+    const luma = 0.299 * tr + 0.587 * tg + 0.114 * tb;
+    tr = clamp(
+      tr,
+      Math.max(minA, luma - AIRLIGHT_CHROMA_MAX_DEV),
+      Math.min(maxA, luma + AIRLIGHT_CHROMA_MAX_DEV),
+    );
+    tg = clamp(
+      tg,
+      Math.max(minA, luma - AIRLIGHT_CHROMA_MAX_DEV),
+      Math.min(maxA, luma + AIRLIGHT_CHROMA_MAX_DEV),
+    );
+    tb = clamp(
+      tb,
+      Math.max(minA, luma - AIRLIGHT_CHROMA_MAX_DEV),
+      Math.min(maxA, luma + AIRLIGHT_CHROMA_MAX_DEV),
+    );
+
+    if (!this.airlightSmoothingInitialized) {
+      this.smoothedAirlight = [tr, tg, tb];
+      this.airlightSmoothingInitialized = true;
+      this.lastAirlightTimeSec = Number.isFinite(timeSec) ? timeSec : null;
+      return this.smoothedAirlight;
+    }
+
+    // 3. Frame-rate-independent EMA + slew-rate cap (damps wiper sweeps & headlight flashes)
+    let dt = 1 / 60;
+    if (
+      this.lastAirlightTimeSec !== null &&
+      Number.isFinite(timeSec) &&
+      timeSec > this.lastAirlightTimeSec
+    ) {
+      dt = clamp(timeSec - this.lastAirlightTimeSec, 1 / 120, 0.1);
+    }
+    if (Number.isFinite(timeSec)) {
+      this.lastAirlightTimeSec = timeSec;
+    }
+
+    const alpha = 1 - Math.exp(-dt / AIRLIGHT_EMA_TAU_SEC);
+    const maxStep = AIRLIGHT_MAX_SLEW_PER_SEC * dt;
+
+    const nextR = clamp(
+      this.smoothedAirlight[0] +
+        clamp((tr - this.smoothedAirlight[0]) * alpha, -maxStep, maxStep),
+      minA,
+      maxA,
+    );
+    const nextG = clamp(
+      this.smoothedAirlight[1] +
+        clamp((tg - this.smoothedAirlight[1]) * alpha, -maxStep, maxStep),
+      minA,
+      maxA,
+    );
+    const nextB = clamp(
+      this.smoothedAirlight[2] +
+        clamp((tb - this.smoothedAirlight[2]) * alpha, -maxStep, maxStep),
+      minA,
+      maxA,
+    );
+
+    this.smoothedAirlight = [nextR, nextG, nextB];
+    return this.smoothedAirlight;
   }
 
   /**
@@ -381,7 +563,9 @@ export class DehazeEngine implements DehazeEngineInterface {
       depth: false,
       stencil: false,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: false,
+      // Preserve drawing buffer so asynchronous 2D canvas compositing / MediaRecorder
+      // video capture always reads the latest rendered frame without black flicker.
+      preserveDrawingBuffer: true,
     });
     if (!gl) return false;
 
@@ -766,6 +950,7 @@ export class DehazeEngine implements DehazeEngineInterface {
     srcW: number,
     srcH: number,
     timeSec: number,
+    airlight: [number, number, number],
   ): void {
     const gl = this.gl;
     if (
@@ -840,7 +1025,6 @@ export class DehazeEngine implements DehazeEngineInterface {
     }
     this.lastEffectiveSourceTex = effectiveSourceTex;
 
-    const airlight = this.telemetry.getAirlight();
     const packFlag = this.useFloatFbo ? 0.0 : 1.0;
     const invQW = 1.0 / this.qW;
     const invQH = 1.0 / this.qH;
@@ -1219,6 +1403,7 @@ export class DehazeEngine implements DehazeEngineInterface {
     srcW: number,
     srcH: number,
     _timeSec: number,
+    airlight: [number, number, number],
   ): void {
     const ctx = this.ctx2d;
     if (!ctx || !this.fallbackRawCanvas || !this.fallbackDefogCanvas) return;
@@ -1258,20 +1443,22 @@ export class DehazeEngine implements DehazeEngineInterface {
       rawCtx.putImageData(rawImg, 0, 0);
     }
 
-    // Lightweight per-pixel atmospheric contrast recovery
+    // Lightweight per-pixel atmospheric contrast recovery using smoothed airlight A
     const defogImg = defogCtx.createImageData(procW, procH);
     const dst = defogImg.data;
     const strength = this.params.strength;
-    const airlight = 222;
+    const airR = Math.max(120, Math.round(airlight[0] * 255));
+    const airG = Math.max(120, Math.round(airlight[1] * 255));
+    const airB = Math.max(120, Math.round(airlight[2] * 255));
     for (let i = 0; i < rawData.length; i += 4) {
       const r = rawData[i];
       const g = rawData[i + 1];
       const b = rawData[i + 2];
-      const minC = Math.min(r, g, b) / airlight;
+      const minC = Math.min(r / airR, g / airG, b / airB);
       const t = clamp(1 - strength * 0.88 * minC, 0.2, 1.0);
-      dst[i] = clamp(Math.round((r - airlight) / t + airlight), 0, 255);
-      dst[i + 1] = clamp(Math.round((g - airlight) / t + airlight), 0, 255);
-      dst[i + 2] = clamp(Math.round((b - airlight) / t + airlight), 0, 255);
+      dst[i] = clamp(Math.round((r - airR) / t + airR), 0, 255);
+      dst[i + 1] = clamp(Math.round((g - airG) / t + airG), 0, 255);
+      dst[i + 2] = clamp(Math.round((b - airB) / t + airB), 0, 255);
       dst[i + 3] = 255;
     }
     defogCtx.putImageData(defogImg, 0, 0);

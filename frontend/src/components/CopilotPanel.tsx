@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
+  CloudSun,
   Loader2,
+  LocateFixed,
   MapPin,
   Sparkles,
   Square,
@@ -17,6 +18,7 @@ import type {
   FogTelemetry,
   ToolTraceStep,
 } from '../types/clearpath';
+import type { OpenWorldContext } from '../services/openWorld';
 import {
   CORRIDOR_PRESETS,
   formatProviderBadge,
@@ -32,6 +34,10 @@ interface CopilotPanelProps {
   onRetryCapabilities: () => void;
   corridor: string;
   onCorridorChange: (corridor: string) => void;
+  onDetectLocation?: () => void;
+  isLocatingPath?: boolean;
+  openWorldContext?: OpenWorldContext | null;
+  isLoadingOpenWorld?: boolean;
   language: CopilotLanguage;
   isAnalyzing: boolean;
   autoWatch: boolean;
@@ -59,6 +65,10 @@ export function CopilotPanel({
   onRetryCapabilities,
   corridor,
   onCorridorChange,
+  onDetectLocation,
+  isLocatingPath = false,
+  openWorldContext = null,
+  isLoadingOpenWorld = false,
   language,
   isAnalyzing,
   autoWatch,
@@ -160,23 +170,96 @@ export function CopilotPanel({
           )}
         </div>
 
-        {/* Corridor Selector */}
-        <div className="relative mt-2.5">
-          <MapPin className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#848C9B]" />
-          <select
-            aria-label="Highway Corridor"
-            value={corridor}
-            onChange={(e) => onCorridorChange(e.target.value)}
-            className="w-full appearance-none rounded-lg border border-white/[0.08] bg-[#101217] py-1.5 pl-8 pr-8 text-[12.5px] text-[#E5E7EB] outline-none focus:border-white/25 cursor-pointer"
-          >
-            {CORRIDOR_PRESETS.map((item) => (
-              <option key={item} value={item} className="bg-[#16191F]">
-                {item}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#848C9B]" />
+        {/* Free-Text Any-Path / Location Input + Live GPS Pin */}
+        <div className="relative mt-2.5 flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0">
+            <MapPin className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#848C9B]" />
+            <input
+              type="text"
+              list="clearpath-path-suggestions"
+              aria-label="Road or Path Location"
+              value={corridor}
+              onChange={(e) => onCorridorChange(e.target.value)}
+              placeholder="Any road, street, city, or highway…"
+              className="w-full rounded-lg border border-white/[0.08] bg-[#101217] py-1.5 pl-8 pr-2.5 text-[12.5px] text-[#E5E7EB] placeholder-[#5E6675] outline-none focus:border-white/25"
+            />
+            <datalist id="clearpath-path-suggestions">
+              {CORRIDOR_PRESETS.map((item) => (
+                <option key={item} value={item} />
+              ))}
+            </datalist>
+          </div>
+          {onDetectLocation && (
+            <button
+              type="button"
+              onClick={onDetectLocation}
+              disabled={isLocatingPath}
+              title="Fill current road from live GPS location"
+              aria-label="Fill current road from live GPS location"
+              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#101217] text-[#848C9B] hover:border-[#4DB380]/40 hover:text-[#4DB380] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {isLocatingPath ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4DB380]" />
+              ) : (
+                <LocateFixed className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
         </div>
+
+        {/* Compact Open-World Live Weather Strip (OSM + Open-Meteo) */}
+        {(openWorldContext?.weather || isLoadingOpenWorld) && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg border border-white/[0.06] bg-[#101217]/80 px-2.5 py-1 text-[11px] text-[#848C9B]">
+            {isLoadingOpenWorld && !openWorldContext?.weather ? (
+              <span className="inline-flex items-center gap-1.5 text-[#848C9B]">
+                <Loader2 className="h-3 w-3 animate-spin text-[#E59A3C]" />
+                <span>Fetching live Open-Meteo + OSM weather…</span>
+              </span>
+            ) : openWorldContext?.weather ? (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <CloudSun className="h-3 w-3 shrink-0 text-[#E59A3C]" />
+                  {openWorldContext.weather.temperature_c !== null && (
+                    <span className="tabular-nums font-medium text-[#E5E7EB]">
+                      {openWorldContext.weather.temperature_c}°C
+                    </span>
+                  )}
+                  {openWorldContext.weather.relative_humidity_pct !== null && (
+                    <span className="tabular-nums">
+                      · {Math.round(openWorldContext.weather.relative_humidity_pct)}% RH
+                    </span>
+                  )}
+                  {openWorldContext.weather.dew_point_spread_c !== null && (
+                    <span className="tabular-nums">
+                      · Dew Δ{openWorldContext.weather.dew_point_spread_c}°C
+                    </span>
+                  )}
+                  <span
+                    className={`rounded px-1 py-0.2 text-[10px] font-semibold ${
+                      openWorldContext.fog_risk === 'SEVERE'
+                        ? 'bg-[#E05A4F]/20 text-[#E05A4F]'
+                        : openWorldContext.fog_risk === 'HIGH'
+                          ? 'bg-[#E59A3C]/20 text-[#E59A3C]'
+                          : openWorldContext.fog_risk === 'MODERATE'
+                            ? 'bg-[#D4B44A]/15 text-[#D4B44A]'
+                            : 'bg-[#4DB380]/15 text-[#4DB380]'
+                    }`}
+                  >
+                    {openWorldContext.fog_risk} Fog Risk
+                  </span>
+                </div>
+                <span
+                  title={openWorldContext.location?.display_name ?? openWorldContext.summary}
+                  className="truncate text-[10.5px] text-[#5E6675]"
+                >
+                  {openWorldContext.location?.label
+                    ? `${openWorldContext.location.label} · OSM + Open-Meteo`
+                    : 'OSM + Open-Meteo'}
+                </span>
+              </>
+            ) : null}
+          </div>
+        )}
 
         {/* Primary Action Row */}
         <div className="mt-2 flex items-center gap-2">

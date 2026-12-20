@@ -2,9 +2,14 @@ import { useRef } from 'react';
 import {
   Camera,
   CloudFog,
+  Gauge,
   Layers,
+  Map,
+  Mic,
+  MicOff,
   Moon,
   Upload,
+  Video,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -26,6 +31,22 @@ interface TopBarProps {
   onToggleVoice: () => void;
   onToggleLanguage: () => void;
   onOpenArchitecture: () => void;
+  onOpenDriveMode: () => void;
+  onOpenFogMap: () => void;
+  beaconCount?: number;
+  isRecording: boolean;
+  recordingElapsedMs: number;
+  onToggleRecord: () => void;
+  isVoiceCmdSupported: boolean;
+  isVoiceCmdListening: boolean;
+  onToggleVoiceCommand: () => void;
+}
+
+function formatRecordingTimer(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function TopBar({
@@ -39,6 +60,15 @@ export function TopBar({
   onToggleVoice,
   onToggleLanguage,
   onOpenArchitecture,
+  onOpenDriveMode,
+  onOpenFogMap,
+  beaconCount = 0,
+  isRecording,
+  recordingElapsedMs,
+  onToggleRecord,
+  isVoiceCmdSupported,
+  isVoiceCmdListening,
+  onToggleVoiceCommand,
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -116,7 +146,7 @@ export function TopBar({
                 inputSource === 'demo_day' ? 'opacity-100' : 'opacity-75'
               }`}
             />
-            <span>Dawn Fog</span>
+            <span>Mountain Fog</span>
           </button>
 
           <button
@@ -179,15 +209,102 @@ export function TopBar({
           />
         </nav>
 
-        {/* Right: Exactly 2 Understated Actions */}
-        <div className="flex items-center gap-2">
-          {/* Action 1: Voice + Language Toggle */}
+        {/* Right: Compact Dark Cockpit Actions */}
+        <div className="flex items-center gap-1.5">
+          {/* Drive Mode HUD */}
+          <button
+            type="button"
+            onClick={onOpenDriveMode}
+            title="Open Full-Screen Drive Mode HUD (D)"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#16191F] px-2.5 py-1.5 text-[12px] font-medium text-[#D1D5DB] hover:border-[#4DB380]/40 hover:bg-[#1C2028] hover:text-[#F3F4F6] transition-colors cursor-pointer"
+          >
+            <Gauge className="h-3.5 w-3.5 shrink-0 text-[#4DB380]" />
+            <span className="hidden md:inline">Drive</span>
+          </button>
+
+          {/* Highway Fog Map */}
+          <button
+            type="button"
+            onClick={onOpenFogMap}
+            title="Open Highway Fog Beacon Map"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#16191F] px-2.5 py-1.5 text-[12px] font-medium text-[#D1D5DB] hover:border-[#E59A3C]/40 hover:bg-[#1C2028] hover:text-[#F3F4F6] transition-colors cursor-pointer"
+          >
+            <Map className="h-3.5 w-3.5 shrink-0 text-[#E59A3C]" />
+            <span className="hidden md:inline">Map</span>
+            {beaconCount > 0 && (
+              <span className="rounded-full bg-[#E59A3C]/15 px-1.5 py-0.2 text-[10.5px] font-semibold tabular-nums text-[#E59A3C]">
+                {beaconCount}
+              </span>
+            )}
+          </button>
+
+          {/* Defogged Video Export / Rec */}
+          <button
+            type="button"
+            onClick={onToggleRecord}
+            title={
+              isRecording
+                ? 'Stop recording and download defogged video clip'
+                : 'Record & export defogged dashcam video clip'
+            }
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+              isRecording
+                ? 'border-[#E05A4F]/50 bg-[#E05A4F]/15 text-[#F3B6B6] hover:bg-[#E05A4F]/25'
+                : 'border-white/[0.08] bg-[#16191F] text-[#D1D5DB] hover:bg-[#1C2028] hover:text-[#F3F4F6]'
+            }`}
+          >
+            {isRecording ? (
+              <>
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#E05A4F]" />
+                <span className="tabular-nums font-semibold">
+                  {formatRecordingTimer(recordingElapsedMs)}
+                </span>
+              </>
+            ) : (
+              <>
+                <Video className="h-3.5 w-3.5 shrink-0 text-[#B4BAC6]" />
+                <span className="hidden lg:inline">Rec</span>
+              </>
+            )}
+          </button>
+
+          {/* Hands-Free Voice Commands Mic */}
+          <button
+            type="button"
+            onClick={onToggleVoiceCommand}
+            disabled={!isVoiceCmdSupported}
+            title={
+              !isVoiceCmdSupported
+                ? 'Voice commands require Web Speech Recognition (Chrome/Edge/Safari)'
+                : isVoiceCmdListening
+                  ? 'Listening for voice commands ("Analyze", "Report fog", "Drive mode", "Record", "Map") — click to stop'
+                  : 'Enable hands-free voice commands ("Analyze", "Report fog", "Drive mode", "Record", "Map")'
+            }
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
+              !isVoiceCmdSupported
+                ? 'cursor-not-allowed border-white/[0.05] bg-[#16191F]/60 text-[#5E6675]'
+                : isVoiceCmdListening
+                  ? 'cursor-pointer border-[#4DB380]/50 bg-[#4DB380]/15 text-[#4DB380]'
+                  : 'cursor-pointer border-white/[0.08] bg-[#16191F] text-[#D1D5DB] hover:bg-[#1C2028] hover:text-[#F3F4F6]'
+            }`}
+          >
+            {isVoiceCmdListening ? (
+              <Mic className="h-3.5 w-3.5 shrink-0 animate-pulse text-[#4DB380]" />
+            ) : (
+              <MicOff className="h-3.5 w-3.5 shrink-0 opacity-75" />
+            )}
+            <span className="hidden xl:inline">
+              {isVoiceCmdListening ? 'Listening' : 'Voice Cmd'}
+            </span>
+          </button>
+
+          {/* Voice Alert + Language Toggle */}
           <div className="flex items-center rounded-lg border border-white/[0.07] bg-[#16191F] p-0.5">
             <button
               type="button"
               onClick={onToggleVoice}
               title={`Toggle voice alerts (M) — currently ${voiceEnabled ? 'On' : 'Muted'}`}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+              className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
                 voiceEnabled
                   ? 'text-[#D1D5DB] hover:bg-white/[0.05] hover:text-[#F3F4F6]'
                   : 'text-[#5E6675] hover:bg-white/[0.04] hover:text-[#848C9B]'
@@ -202,7 +319,7 @@ export function TopBar({
               ) : (
                 <VolumeX className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden xl:inline">
                 {voiceEnabled ? 'Voice' : 'Muted'}
               </span>
             </button>
@@ -216,15 +333,15 @@ export function TopBar({
             </button>
           </div>
 
-          {/* Action 2: How AWS Works Modal Trigger */}
+          {/* How AWS Works Modal Trigger */}
           <button
             type="button"
             onClick={onOpenArchitecture}
             title="See how local WebGL2 vision pairs with AWS Strands and AWS Cloud"
-            className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#16191F] px-3 py-1.5 text-[12.5px] font-medium text-[#D1D5DB] hover:bg-[#1C2028] hover:text-[#F3F4F6] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.08] bg-[#16191F] px-2.5 py-1.5 text-[12px] font-medium text-[#D1D5DB] hover:bg-[#1C2028] hover:text-[#F3F4F6] transition-colors cursor-pointer"
           >
             <Layers className="h-3.5 w-3.5 shrink-0 text-[#E59A3C]" />
-            <span className="hidden sm:inline">How AWS Works</span>
+            <span className="hidden 2xl:inline">How AWS Works</span>
           </button>
         </div>
       </div>

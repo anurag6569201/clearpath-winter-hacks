@@ -15,6 +15,14 @@ import {
   Upload,
 } from 'lucide-react';
 import { DehazeEngine } from '../vision';
+import {
+  LiveHazardDetector,
+  type HazardAnalysisResult,
+} from '../vision/LiveHazardDetector';
+import {
+  CanvasVideoRecorder,
+  type RecordedVideoResult,
+} from '../services/videoExporter';
 import type {
   DehazeEngineInterface,
   DehazeParams,
@@ -30,10 +38,18 @@ import { ViewModeBar } from './ViewModeBar';
 export interface SplitViewportHandle {
   captureCleanSnapshots: (maxWidth?: number) => FrameSnapshotPair | null;
   togglePlayPause: () => void;
+  startRecording: () => void;
+  stopRecording: () => Promise<RecordedVideoResult | null>;
+  getCanvases: () => {
+    canvas: HTMLCanvasElement | null;
+    overlayCanvas: HTMLCanvasElement | null;
+  };
 }
 
 interface SplitViewportProps {
   inputSource: InputSource;
+  cameraFacing?: 'environment' | 'user';
+  egoSpeedKmh?: number | null;
   uploadedFile: {
     url: string;
     name: string;
@@ -47,6 +63,9 @@ interface SplitViewportProps {
   onAutoSweepChange: (enabled: boolean) => void;
   onSimFogChange: (density: number) => void;
   onTelemetry: (telemetry: FogTelemetry) => void;
+  onHazardAnalysis?: (result: HazardAnalysisResult) => void;
+  onRecordingStateChange?: (isRecording: boolean, elapsedMs: number) => void;
+  onRecordingError?: (message: string) => void;
   onRendererInfo: (info: {
     backend: RendererBackend;
     renderer: string;
@@ -59,6 +78,8 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
   function SplitViewport(
     {
       inputSource,
+      cameraFacing = 'environment',
+      egoSpeedKmh = null,
       uploadedFile,
       params,
       telemetry,
@@ -68,6 +89,9 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
       onAutoSweepChange,
       onSimFogChange,
       onTelemetry,
+      onHazardAnalysis,
+      onRecordingStateChange,
+      onRecordingError,
       onRendererInfo,
       onDropFile,
       onFallbackToDemo,
@@ -89,6 +113,15 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
       uploadedFile?.kind ?? null,
     );
     const onTelemetryRef = useRef(onTelemetry);
+    const onHazardAnalysisRef = useRef(onHazardAnalysis);
+    const onRecordingStateChangeRef = useRef(onRecordingStateChange);
+    const onRecordingErrorRef = useRef(onRecordingError);
+    const egoSpeedKmhRef = useRef<number | null>(egoSpeedKmh);
+    const hazardDetectorRef = useRef<LiveHazardDetector | null>(null);
+    const lastHazardEmitRef = useRef(0);
+    const rawHazardCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const defogHazardCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const recorderRef = useRef<CanvasVideoRecorder | null>(null);
     const isDraggingRef = useRef(false);
     const sweepPhaseRef = useRef(0);
     const lastSweepTsRef = useRef<number | null>(null);
@@ -115,6 +148,10 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
     inputSourceRef.current = inputSource;
     uploadedKindRef.current = uploadedFile?.kind ?? null;
     onTelemetryRef.current = onTelemetry;
+    onHazardAnalysisRef.current = onHazardAnalysis;
+    onRecordingStateChangeRef.current = onRecordingStateChange;
+    onRecordingErrorRef.current = onRecordingError;
+    egoSpeedKmhRef.current = egoSpeedKmh;
 
     // Auto-open Fog Test drawer on Webcam; collapse cleanly on demo clips
     useEffect(() => {
@@ -251,6 +288,66 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
             lastTelemetryEmitRef.current = nowMs;
             onTelemetryRef.current(frameTelemetry);
           }
+
+          // Throttled ~4 Hz (250ms) live hazard & TTC detection on 160x90 downsampled frames
+          if (
+            onHazardAnalysisRef.current &&
+            nowMs - lastHazardEmitRef.current >= 250
+          ) {
+            lastHazardEmitRef.current = nowMs;
+            try {
+              const HAZARD_W = 160;
+              const HAZARD_H = 90;
+              if (!hazardDetectorRef.current) {
+                hazardDetectorRef.current = new LiveHazardDetector();
+              }
+              if (!rawHazardCanvasRef.current) {
+                const c = document.createElement('canvas');
+                c.width = HAZARD_W;
+                c.height = HAZARD_H;
+                rawHazardCanvasRef.current = c;
+              }
+              if (!defogHazardCanvasRef.current) {
+                const c = document.createElement('canvas');
+                c.width = HAZARD_W;
+                c.height = HAZARD_H;
+                defogHazardCanvasRef.current = c;
+              }
+              const rawCtx = rawHazardCanvasRef.current.getContext('2d', {
+                willReadFrequently: true,
+              });
+              const defogCtx = defogHazardCanvasRef.current.getContext('2d', {
+                willReadFrequently: true,
+              });
+              if (rawCtx && defogCtx) {
+                rawCtx.drawImage(sourceEl, 0, 0, HAZARD_W, HAZARD_H);
+                defogCtx.drawImage(webglCanvas, 0, 0, HAZARD_W, HAZARD_H);
+                const rawRgba = rawCtx.getImageData(
+                  0,
+                  0,
+                  HAZARD_W,
+                  HAZARD_H,
+                ).data;
+                const defogRgba = defogCtx.getImageData(
+                  0,
+                  0,
+                  HAZARD_W,
+                  HAZARD_H,
+                ).data;
+                const hazardResult = hazardDetectorRef.current.analyzePair(
+                  rawRgba,
+                  defogRgba,
+                  HAZARD_W,
+                  HAZARD_H,
+                  nowMs,
+                  egoSpeedKmhRef.current ?? undefined,
+                );
+                onHazardAnalysisRef.current(hazardResult);
+              }
+            } catch {
+              // Ignore transient cross-origin or canvas readback errors
+            }
+          }
         } catch (renderErr) {
           console.error('DehazeEngine renderFrame error:', renderErr);
         }
@@ -260,6 +357,8 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
 
       return () => {
         cancelAnimationFrame(rafId);
+        recorderRef.current?.dispose();
+        recorderRef.current = null;
         engineRef.current = null;
         try {
           engine?.dispose();
@@ -297,6 +396,9 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
       setCurrentTime(0);
       setDuration(0);
       stopWebcamStream();
+      engineRef.current?.reset?.();
+      hazardDetectorRef.current?.reset();
+      lastHazardEmitRef.current = 0;
 
       if (inputSource === 'upload' && uploadedFile?.kind === 'image') {
         if (video) {
@@ -320,19 +422,40 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
         if (!navigator.mediaDevices?.getUserMedia) {
           setIsLoadingMedia(false);
           setMediaError(
-            'Webcam is unavailable in this browser context. Use HTTPS or localhost, or switch to Dawn Fog.',
+            'Webcam is unavailable in this browser context. Use HTTPS or localhost, or switch to Mountain Fog.',
           );
           return;
         }
 
-        navigator.mediaDevices
-          .getUserMedia({
-            video: {
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            },
-            audio: false,
-          })
+        const requestWebcamStream = async (): Promise<MediaStream> => {
+          try {
+            return await navigator.mediaDevices.getUserMedia({
+              video: {
+                facingMode: { ideal: cameraFacing },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+              },
+              audio: false,
+            });
+          } catch (primaryErr) {
+            // Graceful fallback to default video device if facingMode is unsupported on desktop
+            if (
+              primaryErr instanceof DOMException &&
+              primaryErr.name === 'NotAllowedError'
+            ) {
+              throw primaryErr;
+            }
+            return navigator.mediaDevices.getUserMedia({
+              video: {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+              },
+              audio: false,
+            });
+          }
+        };
+
+        requestWebcamStream()
           .then((stream) => {
             if (cancelled) {
               stream.getTracks().forEach((t) => t.stop());
@@ -399,7 +522,7 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
       return () => {
         cancelled = true;
       };
-    }, [inputSource, uploadedFile, webcamRetryTick, stopWebcamStream]);
+    }, [inputSource, cameraFacing, uploadedFile, webcamRetryTick, stopWebcamStream]);
 
     // Cleanup webcam on full unmount
     useEffect(() => stopWebcamStream, [stopWebcamStream]);
@@ -418,6 +541,75 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
       }
     }, [isVideoMode]);
 
+    const startRecording = useCallback(() => {
+      const canvases = engineRef.current?.getCanvases?.();
+      const sourceCanvas = canvases?.canvas ?? webglCanvasRef.current;
+      const overlayCanvas = canvases?.overlayCanvas ?? overlayCanvasRef.current;
+      if (!sourceCanvas) {
+        onRecordingErrorRef.current?.('Video canvas is not ready yet.');
+        return;
+      }
+
+      if (recorderRef.current?.isRecording) {
+        return;
+      }
+
+      try {
+        recorderRef.current?.dispose();
+        const recorder = new CanvasVideoRecorder(sourceCanvas, overlayCanvas, {
+          fps: 30,
+          filenamePrefix: 'clearpath-defogged',
+          onDurationChange: (elapsedMs) => {
+            onRecordingStateChangeRef.current?.(true, elapsedMs);
+          },
+          onError: (err) => {
+            onRecordingStateChangeRef.current?.(false, 0);
+            onRecordingErrorRef.current?.(err.message);
+          },
+        });
+        recorderRef.current = recorder;
+        recorder.start();
+        onRecordingStateChangeRef.current?.(true, 0);
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to start video recording.';
+        onRecordingStateChangeRef.current?.(false, 0);
+        onRecordingErrorRef.current?.(message);
+      }
+    }, []);
+
+    const stopRecording = useCallback(async (): Promise<RecordedVideoResult | null> => {
+      const recorder = recorderRef.current;
+      if (!recorder || !recorder.isRecording) {
+        onRecordingStateChangeRef.current?.(false, 0);
+        return null;
+      }
+
+      try {
+        const result = await recorder.stop();
+        onRecordingStateChangeRef.current?.(false, 0);
+        return result;
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Failed to finalize recorded video.';
+        onRecordingStateChangeRef.current?.(false, 0);
+        onRecordingErrorRef.current?.(message);
+        return null;
+      }
+    }, []);
+
+    const getCanvases = useCallback(() => {
+      const canvases = engineRef.current?.getCanvases?.();
+      return {
+        canvas: canvases?.canvas ?? webglCanvasRef.current,
+        overlayCanvas: canvases?.overlayCanvas ?? overlayCanvasRef.current,
+      };
+    }, []);
+
     useImperativeHandle(
       ref,
       () => ({
@@ -429,8 +621,11 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
           }
         },
         togglePlayPause,
+        startRecording,
+        stopRecording,
+        getCanvases,
       }),
-      [togglePlayPause],
+      [togglePlayPause, startRecording, stopRecording, getCanvases],
     );
 
     // Split Curtain Pointer Dragging (Mouse & Touch)
@@ -722,7 +917,7 @@ export const SplitViewport = forwardRef<SplitViewportHandle, SplitViewportProps>
                         className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#1C2028] px-3.5 py-1.5 text-[12px] font-medium text-[#F3F4F6] hover:bg-[#252A34] transition-colors cursor-pointer"
                       >
                         <CloudFog className="h-3.5 w-3.5" />
-                        Dawn Fog Demo
+                        Mountain Fog Demo
                       </button>
                     </div>
                   </div>
