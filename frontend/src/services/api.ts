@@ -30,59 +30,59 @@ export interface IMDStyleMeta {
 
 export const IMD_META: Record<IMDCategory, IMDStyleMeta> = {
   VERY_DENSE: {
-    label: 'Very Dense Fog',
-    shortLabel: 'VERY DENSE',
+    label: 'Very Dense',
+    shortLabel: 'Very Dense',
     rangeLabel: '< 50 m',
     safeSpeedKmh: 25,
-    hex: '#EF4444',
-    badgeClass: 'bg-red-500/15 text-red-300 border-red-500/45',
-    dotClass: 'bg-red-500',
-    barClass: 'bg-gradient-to-r from-orange-500 to-red-500',
-    borderAccent: 'border-l-red-500',
+    hex: '#E05A5A',
+    badgeClass: 'text-[#E05A5A] bg-[#E05A5A]/12 border-[#E05A5A]/25',
+    dotClass: 'bg-[#E05A5A]',
+    barClass: 'bg-[#E05A5A]',
+    borderAccent: 'border-l-[#E05A5A]',
   },
   DENSE: {
-    label: 'Dense Fog',
-    shortLabel: 'DENSE FOG',
+    label: 'Dense',
+    shortLabel: 'Dense',
     rangeLabel: '50–199 m',
     safeSpeedKmh: 35,
-    hex: '#F97316',
-    badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/45',
-    dotClass: 'bg-orange-500',
-    barClass: 'bg-gradient-to-r from-amber-400 to-orange-500',
-    borderAccent: 'border-l-orange-500',
+    hex: '#E09643',
+    badgeClass: 'text-[#E09643] bg-[#E09643]/12 border-[#E09643]/25',
+    dotClass: 'bg-[#E09643]',
+    barClass: 'bg-[#E09643]',
+    borderAccent: 'border-l-[#E09643]',
   },
   MODERATE: {
-    label: 'Moderate Fog',
-    shortLabel: 'MODERATE',
+    label: 'Moderate',
+    shortLabel: 'Moderate',
     rangeLabel: '200–499 m',
     safeSpeedKmh: 50,
-    hex: '#FACC15',
-    badgeClass: 'bg-yellow-400/15 text-yellow-200 border-yellow-400/40',
-    dotClass: 'bg-yellow-400',
-    barClass: 'bg-gradient-to-r from-sky-400 to-yellow-400',
-    borderAccent: 'border-l-yellow-400',
+    hex: '#D4B44A',
+    badgeClass: 'text-[#D4B44A] bg-[#D4B44A]/12 border-[#D4B44A]/25',
+    dotClass: 'bg-[#D4B44A]',
+    barClass: 'bg-[#D4B44A]',
+    borderAccent: 'border-l-[#D4B44A]',
   },
   SHALLOW: {
-    label: 'Shallow Fog',
-    shortLabel: 'SHALLOW',
+    label: 'Shallow',
+    shortLabel: 'Shallow',
     rangeLabel: '500–999 m',
     safeSpeedKmh: 70,
-    hex: '#38BDF8',
-    badgeClass: 'bg-sky-400/15 text-sky-300 border-sky-400/40',
-    dotClass: 'bg-sky-400',
-    barClass: 'bg-gradient-to-r from-emerald-400 to-sky-400',
-    borderAccent: 'border-l-sky-400',
+    hex: '#68A3D9',
+    badgeClass: 'text-[#68A3D9] bg-[#68A3D9]/12 border-[#68A3D9]/25',
+    dotClass: 'bg-[#68A3D9]',
+    barClass: 'bg-[#68A3D9]',
+    borderAccent: 'border-l-[#68A3D9]',
   },
   CLEAR: {
-    label: 'Clear Visibility',
-    shortLabel: 'CLEAR',
+    label: 'Clear',
+    shortLabel: 'Clear',
     rangeLabel: '≥ 1000 m',
     safeSpeedKmh: 80,
-    hex: '#10B981',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-    dotClass: 'bg-emerald-400',
-    barClass: 'bg-emerald-500',
-    borderAccent: 'border-l-emerald-500',
+    hex: '#4DB380',
+    badgeClass: 'text-[#4DB380] bg-[#4DB380]/12 border-[#4DB380]/25',
+    dotClass: 'bg-[#4DB380]',
+    barClass: 'bg-[#4DB380]',
+    borderAccent: 'border-l-[#4DB380]',
   },
 };
 
@@ -91,34 +91,34 @@ export const SEVERITY_STYLES: Record<
   { banner: string; pill: string; speedBadge: string; label: string }
 > = {
   CRITICAL: {
-    banner: 'border-red-500/45 bg-red-950/35',
-    pill: 'bg-red-500/20 text-red-200 border-red-500/50',
-    speedBadge: 'bg-red-500/20 text-red-200 border-red-400/40',
-    label: 'CRITICAL · RED ALERT',
+    banner: 'border-l-[#E05A5A]',
+    pill: 'text-[#E05A5A]',
+    speedBadge: 'text-[#F3F4F6]',
+    label: 'Critical · Very Dense Fog',
   },
   HIGH: {
-    banner: 'border-orange-500/45 bg-orange-950/30',
-    pill: 'bg-orange-500/20 text-orange-200 border-orange-500/50',
-    speedBadge: 'bg-orange-500/20 text-orange-200 border-orange-400/40',
-    label: 'HIGH RISK · DENSE FOG',
+    banner: 'border-l-[#E09643]',
+    pill: 'text-[#E09643]',
+    speedBadge: 'text-[#F3F4F6]',
+    label: 'High Risk · Dense Fog',
   },
   MODERATE: {
-    banner: 'border-yellow-400/40 bg-yellow-950/25',
-    pill: 'bg-yellow-400/20 text-yellow-200 border-yellow-400/45',
-    speedBadge: 'bg-yellow-400/15 text-yellow-200 border-yellow-400/35',
-    label: 'MODERATE CAUTION',
+    banner: 'border-l-[#D4B44A]',
+    pill: 'text-[#D4B44A]',
+    speedBadge: 'text-[#F3F4F6]',
+    label: 'Moderate Caution',
   },
   LOW: {
-    banner: 'border-sky-400/35 bg-sky-950/25',
-    pill: 'bg-sky-400/15 text-sky-200 border-sky-400/40',
-    speedBadge: 'bg-sky-400/15 text-sky-200 border-sky-400/35',
-    label: 'LOW RISK · SHALLOW',
+    banner: 'border-l-[#68A3D9]',
+    pill: 'text-[#68A3D9]',
+    speedBadge: 'text-[#F3F4F6]',
+    label: 'Shallow Fog',
   },
   CLEAR: {
-    banner: 'border-emerald-500/35 bg-emerald-950/25',
-    pill: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40',
-    speedBadge: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/35',
-    label: 'CLEAR CORRIDOR',
+    banner: 'border-l-[#4DB380]',
+    pill: 'text-[#4DB380]',
+    speedBadge: 'text-[#F3F4F6]',
+    label: 'Clear Conditions',
   },
 };
 
@@ -135,33 +135,33 @@ export const VIEW_MODES: ViewModeInfo[] = [
   {
     id: 'dehaze',
     hotkey: '1',
-    label: 'Atmospheric Dehaze',
-    shortLabel: 'Dehaze',
-    viewportBadge: 'CLEARPATH DEHAZED',
+    label: 'Clear View',
+    shortLabel: 'Clear View',
+    viewportBadge: 'After',
     description: 'Sky-tolerant Koschmieder DCP + Fast Guided Filter restoration',
   },
   {
     id: 'corridor',
     hotkey: '2',
-    label: 'Clear-Path Corridor',
-    shortLabel: 'Corridor',
-    viewportBadge: 'CLEAR-PATH CORRIDOR',
-    description: 'Dehazed road + cyan lane corridor guides & crimson brake-light saliency',
+    label: 'Path Guide',
+    shortLabel: 'Path Guide',
+    viewportBadge: 'Path Guide',
+    description: 'Dehazed road with lane path guides and brake-light highlighting',
   },
   {
     id: 'heatmap',
     hotkey: '3',
-    label: 'Fog Density Heatmap',
-    shortLabel: 'Heatmap',
-    viewportBadge: 'TRANSMISSION HEATMAP',
-    description: 'Live optical attenuation veil 1 - t(x) proving depth physics',
+    label: 'Fog Map',
+    shortLabel: 'Fog Map',
+    viewportBadge: 'Fog Map',
+    description: 'Live optical attenuation veil showing fog density by depth',
   },
   {
     id: 'night_amber',
     hotkey: '4',
-    label: 'Night Glare Amber',
-    shortLabel: 'Night Amber',
-    viewportBadge: 'NIGHT GLARE AMBER',
+    label: 'Night Safe',
+    shortLabel: 'Night Safe',
+    viewportBadge: 'Night Safe',
     description: 'Glare-safe warm amber night curve with high-beam specular roll-off',
   },
 ];
@@ -209,7 +209,7 @@ export function formatProviderBadge(
         : modelId.includes('nova-micro')
           ? 'Nova Micro'
           : modelId.split('.').pop() || 'Nova';
-    return { label: `AWS Bedrock · ${shortModel}`, isAwsCloud: true };
+    return { label: `Amazon Bedrock · ${shortModel}`, isAwsCloud: true };
   }
   switch (provider) {
     case 'strands-gemini':
@@ -217,10 +217,10 @@ export function formatProviderBadge(
     case 'strands-openai':
       return { label: 'AWS Strands · OpenAI', isAwsCloud: false };
     case 'strands-ollama-local':
-      return { label: 'AWS Strands · Ollama Local', isAwsCloud: false };
+      return { label: 'AWS Strands · Ollama', isAwsCloud: false };
     case 'strands-local-runtime':
     default:
-      return { label: 'AWS Strands OSS · Local Runtime', isAwsCloud: false };
+      return { label: 'AWS Strands', isAwsCloud: false };
   }
 }
 

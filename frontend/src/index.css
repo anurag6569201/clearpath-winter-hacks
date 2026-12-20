@@ -5,8 +5,8 @@
   body,
   #root {
     height: 100%;
-    background-color: #090d16;
-    color: #f1f5f9;
+    background-color: #0f1115;
+    color: #f3f4f6;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
@@ -17,10 +17,10 @@
   }
 }
 
-/* Crisp automotive HUD scrollbars (right rail & trace log) */
+/* Quiet neutral scrollbar */
 .custom-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(56, 189, 248, 0.28) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -33,79 +33,75 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.45);
+  background: rgba(255, 255, 255, 0.26);
 }
 
-/* Custom HUD range inputs */
+/* Classic matte range inputs (zero neon glow) */
+input[type='range'].calm-slider,
 input[type='range'].hud-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 5px;
+  height: 4px;
   border-radius: 9999px;
-  background: rgba(30, 41, 59, 0.95);
+  background: rgba(255, 255, 255, 0.14);
   outline: none;
   cursor: pointer;
 }
 
+input[type='range'].calm-slider::-webkit-slider-thumb,
 input[type='range'].hud-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 9999px;
-  background: #38bdf8;
-  border: 2px solid #090d16;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 0 10px rgba(56, 189, 248, 0.55);
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  background: #f3f4f6;
+  border: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease;
 }
 
+input[type='range'].calm-slider::-webkit-slider-thumb:hover,
 input[type='range'].hud-slider::-webkit-slider-thumb:hover {
   transform: scale(1.12);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45), 0 0 14px rgba(56, 189, 248, 0.75);
 }
 
+input[type='range'].calm-slider::-moz-range-thumb,
 input[type='range'].hud-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 9999px;
-  background: #38bdf8;
-  border: 2px solid #090d16;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+  background: #f3f4f6;
+  border: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease;
 }
 
+input[type='range'].calm-slider::-moz-range-thumb:hover,
+input[type='range'].hud-slider::-moz-range-thumb:hover {
+  transform: scale(1.12);
+}
+
+/* Matte amber variant for Fog Test slider */
+input[type='range'].calm-slider-amber::-webkit-slider-thumb,
 input[type='range'].hud-slider-amber::-webkit-slider-thumb {
-  background: #f97316;
-  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.35), 0 0 10px rgba(249, 115, 22, 0.55);
+  background: #e59a3c;
 }
 
+input[type='range'].calm-slider-amber::-moz-range-thumb,
 input[type='range'].hud-slider-amber::-moz-range-thumb {
-  background: #f97316;
-  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.35);
-}
-
-@keyframes imd-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
-  }
-}
-
-.animate-imd-critical {
-  animation: imd-pulse 1.9s ease-in-out infinite;
+  background: #e59a3c;
 }
 
 @keyframes hud-fade-in {
   from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY(2px);
   }
   to {
     opacity: 1;
@@ -113,19 +109,20 @@ input[type='range'].hud-slider-amber::-moz-range-thumb {
   }
 }
 
-.animate-hud-in {
-  animation: hud-fade-in 0.2s ease-out both;
+.animate-hud-in,
+.animate-fade-in {
+  animation: hud-fade-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Turbo-inspired fog heatmap legend gradient */
+/* Calmer optical attenuation legend gradient */
 .heatmap-legend-bar {
   background: linear-gradient(
     90deg,
-    #1e3a8a 0%,
-    #0284c7 22%,
-    #10b981 45%,
-    #facc15 68%,
-    #f97316 84%,
-    #dc2626 100%
+    #2b4c7e 0%,
+    #3e7cb1 28%,
+    #4db380 52%,
+    #d4b44a 74%,
+    #e08243 88%,
+    #d65151 100%
   );
 }

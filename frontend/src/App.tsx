@@ -27,9 +27,7 @@ import {
   SplitViewport,
   type SplitViewportHandle,
 } from './components/SplitViewport';
-import { ViewModeBar } from './components/ViewModeBar';
 import { CopilotPanel } from './components/CopilotPanel';
-import { ProofAndBeaconCard } from './components/ProofAndBeaconCard';
 import { ArchitectureModal } from './components/ArchitectureModal';
 
 const AUTO_WATCH_INTERVAL_SEC = 12;
@@ -194,11 +192,7 @@ export function App() {
   // Source switching & local file upload
   const handleSelectSource = useCallback((source: InputSource) => {
     setInputSource(source);
-    // Automatically select Night Glare Amber when switching to night glare clip,
-    // and return to Atmospheric Dehaze on Dawn Fog for effortless demo pacing!
-    if (source === 'demo_night') {
-      setDehazeParams((prev) => ({ ...prev, simFogDensity: 0 }));
-    } else if (source === 'demo_day') {
+    if (source === 'demo_night' || source === 'demo_day') {
       setDehazeParams((prev) => ({ ...prev, simFogDensity: 0 }));
     }
   }, []);
@@ -413,7 +407,7 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [autoWatch, isAnalyzing, handleAnalyzePath]);
 
-  // 1-Click Broadcast Crowdsourced Fog Patch Beacon
+  // 1-Click Share Corridor Fog Alert Beacon
   const handleBroadcastBeacon = useCallback(async () => {
     setIsBroadcastingBeacon(true);
     setBeaconError(null);
@@ -429,7 +423,7 @@ export function App() {
         visibility_m: visM,
         imd_category: imdCat,
         fog_density_pct: fogPct,
-        summary: `${imdLabel} (~${visM}m visibility, ${fogPct}% veil) reported via ClearPath Cockpit`,
+        summary: `${imdLabel} (~${visM}m visibility, ${fogPct}% veil) reported via ClearPath`,
       });
       setBeacons((prev) => [
         created,
@@ -445,14 +439,14 @@ export function App() {
       setBeaconError(
         err instanceof Error
           ? err.message
-          : 'Failed to broadcast fog beacon.',
+          : 'Failed to share fog alert.',
       );
     } finally {
       setIsBroadcastingBeacon(false);
     }
   }, [corridor]);
 
-  // Global Automotive Cockpit Keyboard Shortcuts
+  // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -533,14 +527,13 @@ export function App() {
   ]);
 
   return (
-    <div className="flex min-h-screen lg:h-screen w-screen flex-col bg-[#090D16] text-slate-100 lg:overflow-hidden">
-      {/* Top Cockpit Navigation Bar (~52px) */}
+    <div className="flex min-h-screen lg:h-screen w-screen flex-col bg-[#0F1115] text-[#F3F4F6] lg:overflow-hidden">
+      {/* Minimal 56px Classic Header */}
       <TopBar
         inputSource={inputSource}
         uploadedFileName={uploadedFile?.name ?? null}
         onSelectSource={handleSelectSource}
         onUploadFile={handleUploadFile}
-        telemetry={telemetry}
         voiceEnabled={voiceEnabled}
         isSpeaking={isSpeaking}
         language={language}
@@ -549,18 +542,18 @@ export function App() {
         onOpenArchitecture={() => setIsArchModalOpen(true)}
       />
 
-      {/* Main 16:9 Split Cockpit Body (~68% Vision Stage / ~32% AWS Copilot Rail) */}
-      <main className="flex flex-1 min-h-0 flex-col gap-2.5 p-2.5 lg:flex-row lg:overflow-hidden">
-        {/* Left Main Vision Stage (~68%) */}
-        <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:w-[68%]">
-          <TelemetryStrip telemetry={telemetry} rendererInfo={rendererInfo} />
-
+      {/* Main Split Workspace (68–69% Hero Video Stage / 31–32% AWS Fog Assistant Sidebar) */}
+      <main className="flex flex-1 min-h-0 flex-col gap-4 p-4 lg:flex-row lg:gap-5 lg:px-6 lg:py-4 lg:overflow-hidden">
+        {/* Left Column: Hero Video Frame + Unified Control Bar + Quiet Borderless Metrics Strip */}
+        <div className="flex min-h-0 min-w-0 flex-col gap-3 lg:w-[68%] xl:w-[69%]">
           <SplitViewport
             ref={viewportRef}
             inputSource={inputSource}
             uploadedFile={uploadedFile}
             params={dehazeParams}
             telemetry={telemetry}
+            onViewModeChange={handleViewModeChange}
+            onStrengthChange={handleStrengthChange}
             onSplitChange={handleSplitChange}
             onAutoSweepChange={handleAutoSweepChange}
             onSimFogChange={handleSimFogChange}
@@ -570,18 +563,13 @@ export function App() {
             onFallbackToDemo={() => handleSelectSource('demo_day')}
           />
 
-          <ViewModeBar
-            viewMode={dehazeParams.viewMode}
-            strength={dehazeParams.strength}
-            onViewModeChange={handleViewModeChange}
-            onStrengthChange={handleStrengthChange}
-          />
+          <TelemetryStrip telemetry={telemetry} rendererInfo={rendererInfo} />
         </div>
 
-        {/* Right Rail — AWS Strands Fog Copilot + Proof & Beacons (~32%, scrollable inside rail only) */}
+        {/* Right Column: One Cohesive AWS Fog Assistant Sidebar with Segmented Tabs */}
         <aside
-          aria-label="AWS Strands Copilot and Quantitative Proof Rail"
-          className="custom-scrollbar flex min-h-0 flex-col gap-2.5 lg:w-[32%] lg:overflow-y-auto lg:pr-0.5"
+          aria-label="AWS Fog Assistant Sidebar"
+          className="flex min-h-0 flex-col lg:w-[32%] xl:w-[31%]"
         >
           <CopilotPanel
             capabilities={capabilities}
@@ -610,11 +598,7 @@ export function App() {
               }
             }}
             onStopVoice={handleStopVoice}
-          />
-
-          <ProofAndBeaconCard
             telemetry={telemetry}
-            rekognitionProof={copilotResult?.rekognition_proof ?? null}
             beacons={beacons}
             isBroadcastingBeacon={isBroadcastingBeacon}
             beaconSuccessId={beaconSuccessId}
@@ -624,7 +608,7 @@ export function App() {
         </aside>
       </main>
 
-      {/* 1-Click Edge-to-AWS Architecture Diagram Modal */}
+      {/* Calm Editorial 3-Column AWS Architecture Modal */}
       <ArchitectureModal
         isOpen={isArchModalOpen}
         onClose={() => setIsArchModalOpen(false)}

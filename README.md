@@ -19,24 +19,24 @@
 **ClearPath AI** turns any standard smartphone, dashcam, or laptop camera into a **real-time atmospheric fog-clearing cockpit (`59–61 FPS`, `2.3–3.2 ms` on edge GPU)** paired with an **AWS Strands Agents AI Fog Copilot** that streams live multi-tool safety diagnostics, speaks hands-free **Indian English / Hindi (`en-IN` / `hi-IN`)** warnings, and broadcasts crowdsourced **2-hour TTL Fog Patch Beacons** via AWS SAM.
 
 <p align="center">
-  <img src="docs/cockpit-split-screen.png" alt="ClearPath AI split-screen defogging cockpit with live AWS Strands Copilot" width="100%" />
+  <img src="docs/cockpit-split-screen.png" alt="ClearPath AI minimal classic split-screen cockpit with live AWS Fog Assistant" width="100%" />
   <br />
-  <em>Live 1440×900 cockpit: Raw dense winter fog (left) vs. WebGL2 FP16 atmospheric restoration (right) with real-time Koschmieder visibility (21 m), +130% Hautière contrast recovery, and 4/4 AWS Strands <code>@tool</code> execution trace.</em>
+  <em>Live 1440×900 cockpit (<code>Clear View</code>): Raw dense winter fog (left) vs. WebGL2 FP16 atmospheric restoration (right) with borderless live telemetry (22 m · 66% Fog Density · +119% Contrast · 60 FPS), calm Advisory Card (<code>≤ 25 km/h</code>), and 4/4 AWS Strands <code>@tool</code> execution trace in the <code>Steps</code> tab.</em>
 </p>
 
 ---
 
 ## Visual Walkthrough (4 Verified Cockpit Views)
 
-| **Mode 2 · Clear-Path Corridor (ADAS Lanes + Brake Saliency)** | **Mode 3 · Fog Density Heatmap (`1 − t(x)` Optical Veil)** |
+| **Mode 2 · `Path Guide` (ADAS Lanes + Brake Saliency + `Proof` Tab)** | **Mode 3 · `Fog Map` (`1 − t(x)` Optical Veil + `Alerts` Tab)** |
 | :---: | :---: |
-| <img src="docs/clearpath-corridor.png" alt="Clear-Path ADAS Corridor and Brake-Light Brackets" width="100%" /> | <img src="docs/fog-density-heatmap.png" alt="Turbo Fog Density Heatmap and Transmission Legend" width="100%" /> |
-| *Perspective drivable corridor guides + crimson brake-light saliency brackets with distance estimates (`17m`, `15m`, `8m`).* | *Live Turbo visualization of estimated optical attenuation `1 − t(x)` — direct proof of real transmission-map physics, not a contrast filter.* |
+| <img src="docs/clearpath-corridor.png" alt="Path Guide ADAS Corridor, Brake-Light Brackets, and Proof Tab" width="100%" /> | <img src="docs/fog-density-heatmap.png" alt="Fog Map Turbo Density Heatmap, Legend, and Alerts Tab" width="100%" /> |
+| *Perspective drivable corridor guides + crimson brake-light distance brackets (`24m`, `12m`, `15m`, `8m`) alongside live Hautière `Proof` metrics (`+187%` edges, `+130%` contrast, `0.1%` clipping).* | *Live Turbo visualization of estimated optical attenuation `1 − t(x)` with slim `Clear 0% – Dense 100%` legend and live `Alerts` Fog Patch Beacons (`AWS SAM Local · 2h TTL`).* |
 
 <p align="center">
-  <img src="docs/architecture-modal.png" alt="In-app Edge-to-AWS Hybrid Architecture Modal" width="92%" />
+  <img src="docs/architecture-modal.png" alt="In-app How ClearPath Works with AWS 3-Column Editorial Modal" width="92%" />
   <br />
-  <em>Built-in 1-click Architecture Modal inspecting live Edge WebGL2, local AWS Open-Source (Strands + Powertools + SAM), and 1-env-var AWS Cloud capability states.</em>
+  <em>Built-in 1-click <code>How AWS Works</code> modal inspecting live Edge WebGL2, local AWS Open-Source (Strands + Powertools + SAM), and 1-env-var AWS Cloud capability states.</em>
 </p>
 
 ---
@@ -71,7 +71,7 @@ ClearPath maps live physics-derived visibility directly onto **official India Me
 
 All metrics below were live-captured in a real `1440×900` Chromium WebGL2 session (`ANGLE Metal Renderer: Apple M5`, `1280×720` highway stream) with zero console errors and zero frame drops:
 
-### 1. Dawn Dense Winter Fog (`dense-morning-fog.mp4` · Mode 1 Atmospheric Dehaze)
+### 1. Dawn Dense Winter Fog (`dense-morning-fog.mp4` · Mode 1 `Clear View`)
 
 | Metric | Raw Fog Input | ClearPath AI Output | Measured Delta / Status |
 | :--- | :---: | :---: | :---: |
@@ -83,9 +83,9 @@ All metrics below were live-captured in a real `1440×900` Chromium WebGL2 sessi
 | **Saturation Clip Guard ($\sigma_{\text{sat}}$)** | — | **`0.2%`** | **Artifact-Free** (`≤ 2.5%` Hautière limit) |
 | **AWS Strands Copilot Trace** | — | **`4 / 4 @tool` calls** | `2 cycles · 4 tools · 38 ms` (live SSE stream) |
 
-### 2. Night Fog & Oncoming High-Beam Glare (`night-fog-headlights.mp4` · Mode 4 Night Amber)
+### 2. Night Fog & Oncoming High-Beam Glare (`night-fog-headlights.mp4` · Mode 4 `Night Safe`)
 
-| Metric | Raw Night Glare | ClearPath Night Amber | Measured Delta / Status |
+| Metric | Raw Night Glare | ClearPath `Night Safe` | Measured Delta / Status |
 | :--- | :---: | :---: | :---: |
 | **Edge GPU Throughput** | — | **`61 FPS`** (**`2.5 ms`**) | `WebGL2 FP16` zero-jitter rendering |
 | **Koschmieder Visibility ($V$)** | `33 m` | `33 m` *(IMD `VERY_DENSE`)* | FDI `49.8%` |
@@ -193,18 +193,19 @@ ClearPath uses a **4-tier provider factory** ([`backend/copilot/model_factory.py
 
 | Key / Control | Action |
 | :---: | :--- |
-| **`1`** | **Atmospheric Dehaze** — Sky-tolerant DCP + Fast Guided Filter restoration |
-| **`2`** | **Clear-Path Corridor** — Dehazed frame + cyan ADAS lane guides & crimson brake-light brackets |
-| **`3`** | **Fog Density Heatmap** — Turbo optical attenuation map `1 − t(x)` with legend |
-| **`4`** | **Night Glare Amber** — Warm glare-safe night vision curve with headlight specular roll-off |
-| **`Space`** | Play / Pause active highway clip |
-| **`A`** | Toggle **Auto-Sweep** — smoothly glides the split-screen curtain across `0–100%` |
-| **`M`** | Mute / Unmute spoken voice safety alerts (`EN-IN` / `HI-IN` switcher in top bar) |
-| **`Enter`** | Trigger **Analyze Path (AWS Strands)** live SSE multi-tool run |
-| **`Esc`** | Close Architecture modal |
-| **`Fog Sim` / `Live Webcam`** | Inject real-time forward **Koschmieder volumetric fog (`0–95%`, presets `55% Dense` / `82% Yamuna Whiteout`)** onto your live webcam or any uploaded clip to stress-test edge restoration indoors |
+| **`1`** | **`Clear View`** — Sky-tolerant DCP + Fast Guided Filter atmospheric restoration |
+| **`2`** | **`Path Guide`** — Dehazed frame + ADAS drivable lane corridor & crimson brake-light brackets |
+| **`3`** | **`Fog Map`** — Turbo optical attenuation map `1 − t(x)` with slim `Clear 0% – Dense 100%` legend |
+| **`4`** | **`Night Safe`** — Warm glare-safe night vision curve with oncoming headlight specular roll-off |
+| **`Space`** | Play / Pause active highway clip (plus whisper-thin bottom scrub bar flush with video) |
+| **`A`** / **`Auto-Slide`** | Toggle **`Auto-Slide`** — smoothly glides the split-screen divider across `0–100%` (double-click video to reset `50/50`) |
+| **`M`** / **`Voice`** | Mute / Unmute spoken voice safety alerts (**`EN`** / **`HI`** switcher in top bar; **`Listen`** / **`Stop`** on Advisory Card) |
+| **`Enter`** / **`Analyze Path`** | Trigger **`Analyze Path`** live AWS Strands SSE multi-tool run (auto-switches sidebar to **`Steps`**) |
+| **`Esc`** / **`How AWS Works`** | Open / close the 3-column **`How AWS Works`** architecture modal |
+| **`Fog Test`** / **`Webcam`** | Toggle **`Fog Test`** (auto-opens on **`Webcam`**) to inject forward Koschmieder volumetric fog (`0–95%`, **`Test Fog`** presets **`Off`** / **`Dense 55%`** / **`Whiteout 82%`**) indoors |
+| **`Steps` / `Proof` / `Alerts`** | Segmented sidebar tabs inside **`AWS Fog Assistant`** for live Strands `@tool` trace, Before/After visibility proof, and 1-click **`Share Fog Alert`** corridor beacons |
 | **Drag & Drop / `Upload`** | Drop any `.mp4`, `.webm`, `.mov`, `.jpg`, or `.png` foggy dashcam capture straight onto the viewport |
-| **`12s` Auto-Watch** | Periodically streams live telemetry + frames to the AWS Strands Copilot every 12 seconds |
+| **`Auto` (12s)** | Periodically streams live telemetry + frames to **`AWS Fog Assistant`** every 12 seconds |
 
 ---
 
@@ -213,9 +214,9 @@ ClearPath uses a **4-tier provider factory** ([`backend/copilot/model_factory.py
 ```text
 clearpath-winter-hacks/
 ├── frontend/                   # React 19 + TypeScript + Tailwind v4 + WebGL2 FP16 Vision Engine
-│   ├── public/demos/           # Bundled 720p Dawn Fog & Night Glare demo clips
+│   ├── public/demos/           # Bundled 720p Dawn Fog & Night Fog demo clips
 │   ├── src/vision/             # Koschmieder DCP shaders, Fast Guided Filter, ADAS & metrics
-│   ├── src/components/         # Single-screen 16:9 dark HUD cockpit + Architecture modal
+│   ├── src/components/         # Minimal classic darkroom cockpit + How AWS Works modal
 │   └── vite.config.ts          # Env-aware /api proxy (VITE_API_PROXY_TARGET)
 ├── backend/                    # FastAPI + AWS Strands Agents v1.70 + Powertools v3.42
 │   ├── copilot/                # Agent runner, 4 native @tool functions, 4-tier model factory

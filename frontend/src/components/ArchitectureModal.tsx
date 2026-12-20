@@ -1,16 +1,4 @@
-import {
-  ArrowRight,
-  Cloud,
-  Cpu,
-  Database,
-  Layers,
-  Mic,
-  ScanEye,
-  Server,
-  ShieldAlert,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import type { CapabilitiesResponse } from '../types/clearpath';
 
 interface ArchitectureModalProps {
@@ -31,287 +19,238 @@ export function ArchitectureModal({
   const isPolly = Boolean(capabilities?.polly_enabled);
   const isDynamo = Boolean(capabilities?.dynamodb_enabled);
 
+  const cloudServices = [
+    {
+      name: 'Amazon Bedrock',
+      description: 'Nova Lite multimodal vision analysis',
+      live: isBedrock,
+      fallbackLabel: 'Local',
+    },
+    {
+      name: 'Amazon Rekognition',
+      description: 'Before/after object detection proof',
+      live: isRekognition,
+      fallbackLabel: 'Hautière',
+    },
+    {
+      name: 'Amazon Polly',
+      description: 'Kajal neural voice (en-IN / hi-IN)',
+      live: isPolly,
+      fallbackLabel: 'Browser',
+    },
+    {
+      name: 'DynamoDB + S3',
+      description: '2-hour TTL shared fog beacons',
+      live: isDynamo,
+      fallbackLabel: 'SAM Local',
+    },
+  ];
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="arch-modal-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md animate-hud-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-hud-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-700/80 bg-[#0B1120] shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+        className="custom-scrollbar max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/[0.09] bg-[#15181E] shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800/90 bg-[#0F172A]/90 px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#FF9900]/45 bg-[#FF9900]/15 text-[#FFB340]">
-              <Layers className="h-4 w-4" />
-            </div>
-            <div>
-              <h2
-                id="arch-modal-title"
-                className="text-sm font-bold tracking-tight text-slate-50"
-              >
-                ClearPath AI — Edge-to-AWS Hybrid Architecture
-              </h2>
-              <p className="font-mono text-[11px] text-slate-400">
-                Sub-16ms Life-Safety Local WebGL2 Vision · AWS Strands Agents + Powertools + SAM · 1-Env-Var AWS Cloud Upgrade
-              </p>
-            </div>
+        <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] px-6 py-5">
+          <div>
+            <h2
+              id="arch-modal-title"
+              className="text-[16px] font-semibold tracking-[-0.015em] text-[#F3F4F6]"
+            >
+              How ClearPath Works with AWS
+            </h2>
+            <p className="mt-0.5 text-[13px] text-[#848C9B]">
+              Real-time local dehazing paired with AWS Strands Agents and
+              optional AWS Cloud services.
+            </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close architecture modal"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-400 hover:border-slate-600 hover:text-white cursor-pointer"
+            aria-label="Close modal"
+            className="rounded-lg p-1.5 text-[#848C9B] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* 3-Layer Visual Flow */}
-        <div className="p-5">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {/* Layer 1: Browser Edge */}
-            <div className="relative flex flex-col gap-3 rounded-xl border border-sky-500/35 bg-gradient-to-b from-sky-950/35 to-[#0C1322] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-wider text-sky-300">
-                  <Cpu className="h-3.5 w-3.5 shrink-0" />
-                  Layer 1 · Edge Cockpit
-                </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[9px] font-bold text-emerald-300">
-                  60 FPS LOCAL
-                </span>
+        {/* 3-Column Divided Editorial Diagram */}
+        <div className="p-6">
+          <div className="grid grid-cols-1 divide-y divide-white/[0.07] rounded-xl border border-white/[0.07] bg-[#101217] lg:grid-cols-3 lg:divide-y-0 lg:divide-x">
+            {/* Column 1: Local 60 FPS Vision */}
+            <div className="flex flex-col p-5">
+              <span className="text-[11px] font-medium text-[#68A3D9]">
+                01 · Edge
+              </span>
+              <h3 className="mt-1 text-[14px] font-semibold text-[#F3F4F6]">
+                Local 60 FPS Vision
+              </h3>
+
+              <div className="mt-4 space-y-3.5 text-[12.5px] leading-relaxed">
+                <div>
+                  <p className="font-medium text-[#F3F4F6]">Live Inputs</p>
+                  <p className="mt-0.5 text-[#848C9B]">
+                    Dawn/Night demos, drag-and-drop MP4/JPG, or webcam with fog
+                    stress testing.
+                  </p>
+                </div>
+
+                <div>
+                  <p className="font-medium text-[#F3F4F6]">WebGL2 Dehazing</p>
+                  <p className="mt-0.5 text-[#848C9B]">
+                    Sky-tolerant Dark Channel Prior + guided filter producing
+                    clean{' '}
+                    <code className="font-mono text-[11px] text-[#B4BAC6]">
+                      fboDefogged
+                    </code>{' '}
+                    frames across 4 driver views.
+                  </p>
+                </div>
+
+                <div>
+                  <p className="font-medium text-[#F3F4F6]">
+                    Physics Telemetry
+                  </p>
+                  <p className="mt-0.5 text-[#848C9B]">
+                    Koschmieder visibility, IMD fog tier, Hautière contrast
+                    proof, and brake-light saliency.
+                  </p>
+                </div>
               </div>
 
-              <div className="space-y-2 text-xs">
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <p className="font-semibold text-slate-100">
-                    3 Live Camera/Video Inputs
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Dawn/Night Demos · Drag-and-Drop MP4/JPG · Live Webcam + Pass-0 Koschmieder Fog Injector
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-sky-500/30 bg-[#091326] p-2.5">
-                  <p className="font-semibold text-sky-200">
-                    7-Pass WebGL2 Vision Engine
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-300">
-                    Sky-Tolerant Dark Channel Prior + Quarter-Res Fast Guided Filter → Clean Offscreen{' '}
-                    <code className="text-sky-300">fboDefogged</code> → 4 Driver Modes
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <p className="font-semibold text-slate-100">
-                    Physics Telemetry &amp; Path Overlay
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Koschmieder Visibility (m) · Official IMD Tier · Hautière Blind Contrast Proof · Lane &amp; Brake-Light Saliency
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-auto flex items-center justify-end gap-1 font-mono text-[10px] text-sky-300/90">
-                <span>Clean 640×360 JPEGs + Telemetry JSON</span>
-                <ArrowRight className="h-3.5 w-3.5 hidden lg:inline" />
+              <div className="mt-auto flex items-center gap-1.5 pt-5 text-[11.5px] text-[#848C9B]">
+                <span>Sends 640×360 frames + metrics</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 hidden lg:inline" />
               </div>
             </div>
 
-            {/* Layer 2: AWS Open-Source Core */}
-            <div className="relative flex flex-col gap-3 rounded-xl border border-[#FF9900]/45 bg-gradient-to-b from-[#FF9900]/12 to-[#0C1322] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-wider text-[#FFB340]">
-                  <Server className="h-3.5 w-3.5 shrink-0" />
-                  Layer 2 · AWS Open-Source
-                </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full border border-[#FF9900]/45 bg-[#FF9900]/15 px-2 py-0.5 font-mono text-[9px] font-bold text-[#FFC266]">
-                  ALWAYS ACTIVE
-                </span>
-              </div>
+            {/* Column 2: AWS Strands & Powertools */}
+            <div className="flex flex-col p-5">
+              <span className="text-[11px] font-medium text-[#E59A3C]">
+                02 · Always Active
+              </span>
+              <h3 className="mt-1 text-[14px] font-semibold text-[#F3F4F6]">
+                AWS Strands &amp; Powertools
+              </h3>
 
-              <div className="space-y-2 text-xs">
-                <div className="rounded-lg border border-[#FF9900]/35 bg-[#121622] p-2.5">
-                  <div className="flex items-center justify-between">
-                    <p className="font-semibold text-amber-200 flex items-center gap-1">
-                      <Sparkles className="h-3.5 w-3.5 text-[#FF9900]" />
+              <div className="mt-4 space-y-3.5 text-[12.5px] leading-relaxed">
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="font-medium text-[#F3F4F6]">
                       AWS Strands Agents SDK
                     </p>
-                    <span className="font-mono text-[9px] text-slate-400">
+                    <span className="text-[11px] tabular-nums text-[#848C9B]">
                       v{capabilities?.strands_sdk_version ?? '1.70+'}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-300">
-                    <code className="text-amber-300">Agent.stream_async()</code> SSE orchestrating 4 domain{' '}
-                    <code className="text-sky-300">@tool</code> calls + native{' '}
-                    <code className="text-slate-200">result.metrics</code>:
+                  <p className="mt-0.5 text-[#848C9B]">
+                    Streams 4 safety{' '}
+                    <code className="font-mono text-[11px] text-[#B4BAC6]">
+                      @tool
+                    </code>{' '}
+                    calls via{' '}
+                    <code className="font-mono text-[11px] text-[#B4BAC6]">
+                      Agent.stream_async()
+                    </code>
+                    :
                   </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1 font-mono text-[9.5px] text-sky-200">
-                    <span className="rounded bg-slate-900 px-1.5 py-0.5 border border-slate-700">
-                      classify_imd_and_safe_speed
-                    </span>
-                    <span className="rounded bg-slate-900 px-1.5 py-0.5 border border-slate-700">
-                      benchmark_visibility_recovery
-                    </span>
-                    <span className="rounded bg-slate-900 px-1.5 py-0.5 border border-slate-700">
-                      publish_fog_hazard_beacon
-                    </span>
-                    <span className="rounded bg-slate-900 px-1.5 py-0.5 border border-slate-700">
-                      prepare_voice_safety_alert
-                    </span>
-                  </div>
+                  <ul className="mt-1.5 space-y-0.5 font-mono text-[11px] text-[#B4BAC6]">
+                    <li>classify_imd_and_safe_speed</li>
+                    <li>benchmark_visibility_recovery</li>
+                    <li>publish_fog_hazard_beacon</li>
+                    <li>prepare_voice_safety_alert</li>
+                  </ul>
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <p className="font-semibold text-slate-100">
+                <div>
+                  <p className="font-medium text-[#F3F4F6]">
                     Powertools for AWS Lambda
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Structured JSON logging + CloudWatch Embedded Metric Format (EMF) telemetry per request
+                  <p className="mt-0.5 text-[#848C9B]">
+                    Structured JSON logging and CloudWatch EMF metrics per
+                    request.
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <p className="font-semibold text-slate-100">
-                    AWS SAM Infrastructure-as-Code
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    <code className="text-amber-300">infrastructure/template.yaml</code> → HttpApi + Python 3.12 Lambda + DynamoDB TTL + Private S3
+                <div>
+                  <p className="font-medium text-[#F3F4F6]">AWS SAM Template</p>
+                  <p className="mt-0.5 text-[#848C9B]">
+                    <code className="font-mono text-[11px] text-[#B4BAC6]">
+                      infrastructure/template.yaml
+                    </code>{' '}
+                    provisioning HttpApi, Python 3.12 Lambda, DynamoDB TTL, and
+                    S3.
                   </p>
                 </div>
               </div>
 
-              <div className="mt-auto flex items-center justify-end gap-1 font-mono text-[10px] text-[#FFB340]/90">
-                <span>Auto-Upgrades via Env Vars</span>
-                <ArrowRight className="h-3.5 w-3.5 hidden lg:inline" />
+              <div className="mt-auto flex items-center gap-1.5 pt-5 text-[11.5px] text-[#848C9B]">
+                <span>Upgrades via env vars</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 hidden lg:inline" />
               </div>
             </div>
 
-            {/* Layer 3: AWS Cloud Services */}
-            <div className="relative flex flex-col gap-3 rounded-xl border border-slate-700/80 bg-gradient-to-b from-slate-800/40 to-[#0C1322] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-wider text-slate-200">
-                  <Cloud className="h-3.5 w-3.5 shrink-0 text-[#FF9900]" />
-                  Layer 3 · AWS Cloud
-                </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full border border-slate-600/80 bg-slate-800/80 px-2 py-0.5 font-mono text-[9px] font-bold text-slate-300">
-                  ZERO-CODE SWAP
-                </span>
-              </div>
+            {/* Column 3: Optional AWS Cloud Services */}
+            <div className="flex flex-col p-5">
+              <span className="text-[11px] font-medium text-[#848C9B]">
+                03 · Zero-Code Upgrade
+              </span>
+              <h3 className="mt-1 text-[14px] font-semibold text-[#F3F4F6]">
+                AWS Cloud Services
+              </h3>
 
-              <div className="space-y-2 text-xs">
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 min-w-0 truncate font-semibold text-slate-100">
-                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#FF9900]" />
-                      <span className="truncate">Bedrock Nova Lite</span>
-                    </span>
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
-                        isBedrock
-                          ? 'bg-[#FF9900]/20 text-[#FFC266]'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {isBedrock ? 'LIVE' : 'LOCAL FALLBACK'}
-                    </span>
+              <div className="mt-4 divide-y divide-white/[0.06]">
+                {cloudServices.map((svc) => (
+                  <div
+                    key={svc.name}
+                    className="py-2.5 first:pt-0 last:pb-0 text-[12.5px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#F3F4F6]">
+                        {svc.name}
+                      </span>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium ${
+                          svc.live ? 'text-[#E59A3C]' : 'text-[#848C9B]'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            svc.live ? 'bg-[#E59A3C]' : 'bg-white/20'
+                          }`}
+                        />
+                        {svc.live ? 'Live' : svc.fallbackLabel}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[12px] text-[#848C9B]">
+                      {svc.description}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Multimodal Converse vision analysis on defogged highway frames
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 min-w-0 truncate font-semibold text-slate-100">
-                      <ScanEye className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                      <span className="truncate">Amazon Rekognition</span>
-                    </span>
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
-                        isRekognition
-                          ? 'bg-[#FF9900]/20 text-[#FFC266]'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {isRekognition ? 'LIVE' : 'HAUTIÈRE PROOF'}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Before vs. After <code className="text-slate-300">detect_labels</code> vehicle &amp; hazard proof
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 min-w-0 truncate font-semibold text-slate-100">
-                      <Mic className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                      <span className="truncate">Polly Kajal Neural</span>
-                    </span>
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
-                        isPolly
-                          ? 'bg-[#FF9900]/20 text-[#FFC266]'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {isPolly ? 'LIVE' : 'WEB SPEECH'}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Hands-free <code className="text-slate-300">en-IN</code> / <code className="text-slate-300">hi-IN</code> spoken alerts for commuters &amp; riders
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-[#090E1B] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 min-w-0 truncate font-semibold text-slate-100">
-                      <Database className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                      <span className="truncate">DynamoDB + S3</span>
-                    </span>
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
-                        isDynamo
-                          ? 'bg-[#FF9900]/20 text-[#FFC266]'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {isDynamo ? 'LIVE' : 'SAM LOCAL'}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    2-hour TTL crowdsourced Fog Patch Beacons warning drivers 2 km behind
-                  </p>
-                </div>
+                ))}
               </div>
             </div>
           </div>
 
-          {/* Systems Engineering Rationale Footer */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#080D18] px-4 py-2.5">
-            <div className="flex items-start gap-2.5 text-xs text-slate-300">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
-              <p className="leading-relaxed">
-                <span className="font-semibold text-slate-100">
-                  Why Edge + AWS Hybrid?
-                </span>{' '}
-                Life-safety atmospheric dehazing runs locally in WebGL2 at{' '}
-                <span className="font-mono text-sky-300">&lt;16 ms/frame</span> so
-                drivers never stall on cellular round-trips, while{' '}
-                <span className="font-semibold text-[#FFB340]">
-                  AWS Strands Agents &amp; Cloud Services
-                </span>{' '}
-                run asynchronously for multi-step IMD hazard synthesis, spoken alerts,
-                and highway-wide Fog Beacons.
-              </p>
-            </div>
-            <span className="font-mono text-[10px] text-slate-500">
-              Press Esc to close
+          {/* Quiet Editorial Rationale Footer */}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-4 text-[12px] leading-relaxed text-[#848C9B]">
+            <p className="max-w-3xl">
+              <span className="font-medium text-[#D1D5DB]">Why hybrid?</span>{' '}
+              Fog clearing runs locally at &lt;16 ms/frame so drivers never
+              stall on mobile networks, while AWS Strands and AWS Cloud run
+              asynchronously for hazard synthesis, voice alerts, and corridor
+              beacons.
+            </p>
+            <span className="shrink-0 text-[11.5px] text-[#5E6675]">
+              Esc to close
             </span>
           </div>
         </div>
