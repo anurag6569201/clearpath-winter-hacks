@@ -239,9 +239,25 @@ class DynamoDBBeaconStore(BeaconStore):
     def list_beacons(self, limit: int = 20) -> list[dict[str, Any]]:
         now_epoch = int(time.time())
         try:
-            resp = self._table().scan(Limit=max(20, limit * 2))
-            items = [_from_dynamodb_item(i) for i in resp.get("Items", [])]
-            active = [b for b in items if int(b.get("expires_at", 0)) > now_epoch]
+            from boto3.dynamodb.conditions import Attr
+
+            table = self._table()
+            active: list[dict[str, Any]] = []
+            scan_kwargs: dict[str, Any] = {
+                "FilterExpression": Attr("expires_at").gt(now_epoch),
+                "Limit": max(50, limit * 3),
+            }
+            for _ in range(5):
+                resp = table.scan(**scan_kwargs)
+                for raw_item in resp.get("Items", []):
+                    item = _from_dynamodb_item(raw_item)
+                    if int(item.get("expires_at", 0)) > now_epoch:
+                        active.append(item)
+                last_key = resp.get("LastEvaluatedKey")
+                if not last_key or len(active) >= max(20, limit * 2):
+                    break
+                scan_kwargs["ExclusiveStartKey"] = last_key
+
             active.sort(key=lambda b: (b.get("timestamp_ist", ""), b.get("expires_at", 0)), reverse=True)
             return active[: max(1, limit)]
         except Exception:

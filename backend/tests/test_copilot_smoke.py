@@ -402,3 +402,83 @@ def test_driver_action_trim_never_cuts_mid_word() -> None:
     assert len(trimmed_word) <= 121
     assert trimmed_word.endswith("…")
     assert trimmed_word[:-1].endswith("visibility")
+
+
+def test_dynamodb_beacon_decimal_roundtrip_and_pagination(tmp_path: Path) -> None:
+    import time
+    from decimal import Decimal
+    from aws_services.beacon_store import (
+        DynamoDBBeaconStore,
+        LocalJSONBeaconStore,
+        _from_dynamodb_item,
+        _to_dynamodb_item,
+    )
+
+    now = int(time.time())
+    sample = {
+        "beacon_id": "fp-20261220-test01",
+        "corridor": "Yamuna Expressway · KM 42",
+        "visibility_m": 34.5,
+        "imd_category": "VERY_DENSE",
+        "fog_density_pct": 84.2,
+        "summary": "Dense fog pocket",
+        "timestamp_ist": "2026-12-20T21:45:00+05:30",
+        "expires_at": now + 3600,
+        "storage_mode": "aws-sam-dynamodb",
+    }
+    ddb_item = _to_dynamodb_item(sample)
+    assert isinstance(ddb_item["visibility_m"], Decimal)
+    assert isinstance(ddb_item["fog_density_pct"], Decimal)
+    assert isinstance(ddb_item["expires_at"], int)
+
+    restored = _from_dynamodb_item(ddb_item)
+    assert isinstance(restored["visibility_m"], float)
+    assert isinstance(restored["fog_density_pct"], float)
+    assert isinstance(restored["expires_at"], int)
+    assert restored["visibility_m"] == 34.5
+    assert restored["storage_mode"] == "aws-sam-dynamodb"
+
+    class _FakeTable:
+        def __init__(self) -> None:
+            self.pages = [
+                {
+                    "Items": [{**ddb_item, "beacon_id": "fp-expired", "expires_at": Decimal(now - 60)}],
+                    "LastEvaluatedKey": {"beacon_id": "fp-expired"},
+                },
+                {
+                    "Items": [ddb_item],
+                },
+            ]
+            self.scan_calls = 0
+
+        def scan(self, **kwargs: Any) -> dict[str, Any]:
+            page = self.pages[self.scan_calls]
+            self.scan_calls += 1
+            return page
+
+        def put_item(self, Item: dict[str, Any]) -> None:
+            self.last_put = Item
+
+    fake_table = _FakeTable()
+    store = DynamoDBBeaconStore(
+        table_name="clearpath-fog-beacons",
+        region_name="ap-south-1",
+        fallback=LocalJSONBeaconStore(tmp_path / "fallback.json"),
+    )
+    store._table = lambda: fake_table  # type: ignore[method-assign]
+
+    listed = store.list_beacons(limit=10)
+    assert fake_table.scan_calls == 2
+    assert len(listed) == 1
+    assert listed[0]["beacon_id"] == "fp-20261220-test01"
+    assert listed[0]["storage_mode"] == "aws-sam-dynamodb"
+
+    created = store.create_beacon(
+        corridor="NH-44 · Ambala",
+        visibility_m=29.0,
+        imd_category="VERY_DENSE",
+        fog_density_pct=89.5,
+        summary="Whiteout bank",
+    )
+    assert created["storage_mode"] == "aws-sam-dynamodb"
+    assert isinstance(fake_table.last_put["visibility_m"], Decimal)

@@ -165,6 +165,7 @@ def build_strands_model(settings: ClearPathSettings | None = None) -> tuple[Mode
 
     try:
         if info.provider == "amazon-bedrock":
+            from botocore.config import Config as BotocoreConfig
             from strands.models.bedrock import BedrockModel
 
             kwargs: dict[str, object] = {
@@ -172,6 +173,9 @@ def build_strands_model(settings: ClearPathSettings | None = None) -> tuple[Mode
                 "region_name": cfg.aws_region,
                 "temperature": 0.2,
                 "max_tokens": 768,
+                "boto_client_config": BotocoreConfig(
+                    retries={"max_attempts": 3, "mode": "adaptive"},
+                ),
             }
             if cfg.aws_bearer_token_bedrock:
                 kwargs["api_key"] = cfg.aws_bearer_token_bedrock
